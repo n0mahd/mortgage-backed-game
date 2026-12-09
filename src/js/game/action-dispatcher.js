@@ -40,6 +40,7 @@
         'counter-trade-offer': button => global.counterTradeOffer(button.dataset.offerId),
         'stop-trade-counter': () => global.stopTradeCounter(),
         'show-more-past-trades': () => global.showMorePastTrades(),
+        'past-trades-show-all': () => global.showAllPastTrades(),
         'host-cancel-trade-offer': button => global.hostCancelTradeOffer(button.dataset.offerId),
         'adjust-house': button => global.houseModalAdjust(button.dataset.propertyId, Number(button.dataset.delta)),
         'open-house': () => global.openHouseModal(),

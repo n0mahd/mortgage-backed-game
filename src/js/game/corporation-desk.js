@@ -143,8 +143,8 @@
                     <span>Agreed: ${esc(agreed.map(nameOf).join(', ') || 'nobody yet')}. Waiting for: ${esc(waiting.map(nameOf).join(', '))}. Everyone must agree.</span>
                 </div>
                 ${canAnswer ? `
-                    <button class="btn btn-primary btn-sm" data-game-action="vote-rent-policy" data-corp-id="${esc(corp.id)}" data-approve="true">Agree</button>
-                    <button class="btn btn-secondary btn-sm" data-game-action="vote-rent-policy" data-corp-id="${esc(corp.id)}" data-approve="false">Reject</button>
+                    <button class="btn btn-primary btn-sm" data-game-action="vote-rent-policy" data-corp-id="${esc(corp.id)}" data-approve="true">Vote yes</button>
+                    <button class="btn btn-secondary btn-sm" data-game-action="vote-rent-policy" data-corp-id="${esc(corp.id)}" data-approve="false">Vote no</button>
                 ` : ''}
             </div>
         `;
@@ -189,7 +189,7 @@
                 </div>` : ''}
                 <div class="moves-grid corp-moves">
                     ${buildButton(corp)}
-                    <button class="btn btn-secondary btn-sm" data-game-action="trade-as-corporation" data-corp-id="${esc(corp.id)}">Trade as ${esc(corp.ticker)}</button>
+                    <button class="btn btn-secondary btn-sm" data-game-action="trade-as-corporation" data-corp-id="${esc(corp.id)}"${ok ? '' : ' disabled'}>Trade as ${esc(corp.ticker)}${ok ? '' : `<small>${holdNote()}</small>`}</button>
                     ${borrowButton(corp)}
                     ${extraMoves}
                 </div>
@@ -226,8 +226,14 @@
 
     async function payDividend(corpId) {
         const corp = corpById(corpId);
-        const amount = Number(document.getElementById(`dividend-${corpId}`)?.value || 0);
-        if (!corp || !(amount > 0)) return;
+        const input = document.getElementById(`dividend-${corpId}`);
+        const amount = Number(input?.value || 0);
+        if (!corp) return;
+        if (!(amount > 0)) {
+            global.showSheetError('corporationModal', 'Enter a dividend amount.');
+            input?.focus();
+            return;
+        }
         await global.submitGameAction('pay_dividend', { corpId, amount }, {
             errorText: "Couldn't pay the dividend. Nothing changed.",
             onSaved: () => {
@@ -261,16 +267,17 @@
         if (global.ShareDeals.isClosed(corp) || !corp.chairmanId || global.ShareDeals.runsCorporation(corp, me())) return '';
         const mine = (currentPlayerData?.properties || []).length > 0 && !currentPlayerData?.bankrupt;
         if (!mine) return '';
+        const ok = canAct();
+        const note = ok ? '' : `<small>${holdNote()}</small>`;
         return `
             <div class="offer-property-for-shares">
-                <button class="btn btn-success" data-game-action="open-property-offer" data-corp-id="${esc(corp.id)}">Offer a property to ${esc(corp.ticker)}</button>
-                <button class="btn btn-secondary btn-sm" data-game-action="offer-property-for-shares" data-corp-id="${esc(corp.id)}">Trade with ${esc(corp.chairmanName || 'the chairman')} instead</button>
+                <button class="btn btn-success" data-game-action="open-property-offer" data-corp-id="${esc(corp.id)}"${ok ? '' : ' disabled'}>Offer a property to ${esc(corp.ticker)}${note}</button>
+                <button class="btn btn-secondary btn-sm" data-game-action="offer-property-for-shares" data-corp-id="${esc(corp.id)}"${ok ? '' : ' disabled'}>Trade with ${esc(corp.chairmanName || 'the chairman')} instead${note}</button>
             </div>
         `;
     }
 
-    // In the Corporations sheet, a pointer: the offers themselves are Trade
-    // proposals in the Market.
+    // In the Corporations sheet, a pointer: the offers themselves are in Market > Deals.
     function renderPropertyOffers(corp) {
         const offers = pendingOffers(corp);
         if (!offers.length) return '';
@@ -281,7 +288,7 @@
         return `
             <div class="corp-offer-pointer">
                 <span>${esc(label)}</span>
-                <button class="btn btn-secondary btn-sm" data-game-action="open-trade-proposals">See in Market</button>
+                <button class="btn btn-secondary btn-sm" data-game-action="open-trade-proposals">Open in Deals</button>
             </div>
         `;
     }
@@ -441,7 +448,7 @@
                     <button type="button" class="btn btn-secondary btn-sm" data-game-action="fill-property-counter" data-offer-id="${id}" data-price="${Math.round(bookValue)}">Its worth: ${money(bookValue)}</button>
                 </div>
                 <p class="offer-counter-result" id="counter-result-${id}">${counterResultHtml(corp, offer, draft)}</p>
-                <button class="btn btn-success btn-sm" data-game-action="respond-property-offer" data-offer-id="${id}" data-response="counter" id="counter-send-${id}">Send counter at ${money(draft)}</button>
+                <button class="btn btn-success btn-sm" data-game-action="respond-property-offer" data-offer-id="${id}" data-response="counter" id="counter-send-${id}"${!(Number(draft) > 0) ? ' disabled' : ''}>${Number(draft) > 0 ? `Send counter at ${money(draft)}` : 'Send counter'}</button>
             </div>
         `;
     }
@@ -465,7 +472,11 @@
         const result = document.getElementById(`counter-result-${offerId}`);
         if (result) result.innerHTML = counterResultHtml(corp, offer, price);
         const send = document.getElementById(`counter-send-${offerId}`);
-        if (send) send.textContent = `Send counter at ${money(price)}`;
+        if (send) {
+            const valid = Number(price) > 0;
+            send.disabled = !valid;
+            send.textContent = valid ? `Send counter at ${money(price)}` : 'Send counter';
+        }
     }
 
     function togglePropertyCounter(offerId) {
@@ -487,8 +498,13 @@
     async function respondPropertyOffer(offerId, response) {
         const payload = { offerId, response };
         if (response === 'counter') {
-            payload.price = Number(document.getElementById(`counter-${offerId}`)?.value || 0);
-            if (!(payload.price > 0)) return;
+            const input = document.getElementById(`counter-${offerId}`);
+            payload.price = Number(input?.value || 0);
+            if (!(payload.price > 0)) {
+                global.showMarketStatus?.('Enter a price above $0 to counter.', 'error');
+                input?.focus();
+                return;
+            }
         }
         await global.submitGameAction('respond_property_offer', payload, {
             errorText: "Couldn't answer the offer. Nothing changed.",
@@ -504,6 +520,31 @@
     // "My price" follows the ticked properties' book value until typed in.
     let offerPriceTyped = false;
 
+    function renderPropertyOfferAssets() {
+        const container = document.getElementById('propertyOfferAssets');
+        if (!container) return;
+        const html = (currentPlayerData?.properties || []).map(p => {
+            const built = global.groupHasBuildingsUi(p.color);
+            const note = built ? `Whole ${p.color} set` : '';
+            return `
+                <div class="asset-checkbox">
+                    <input type="checkbox" id="offer-asset-${esc(p.id)}" value="${esc(p.id)}"${built ? ` data-built-group="${esc(p.color)}"` : ''}>
+                    <label for="offer-asset-${esc(p.id)}">${global.propertyDot(p.id)}${esc(p.name)} <span class="debt-detail">${money(p.value)}</span>${note ? ` <span class="debt-detail">${esc(note)}</span>` : ''}</label>
+                </div>
+            `;
+        }).join('') || '<p class="empty-state">You have no properties to offer.</p>';
+        if (container.dataset.html === html) return;
+        const ticked = new Set(Array.from(container.querySelectorAll('input:checked')).map(cb => cb.value));
+        container.innerHTML = html;
+        container.dataset.html = html;
+        container.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = ticked.has(input.value); });
+        container.querySelectorAll('input[data-built-group]').forEach(input => {
+            input.addEventListener('change', () => {
+                container.querySelectorAll(`input[data-built-group="${CSS.escape(input.dataset.builtGroup)}"]:not(:disabled)`).forEach(other => { other.checked = input.checked; });
+            });
+        });
+    }
+
     function openPropertyOffer(corpId) {
         const corp = corpById(corpId);
         if (!corp) return;
@@ -512,21 +553,11 @@
         document.getElementById('propertyOfferTitle').textContent = `Offer a property to ${corp.ticker}`;
         document.getElementById('propertyOfferCashNote').textContent = `${corp.ticker} has ${money(corp.cash)}`;
         const container = document.getElementById('propertyOfferAssets');
-        container.innerHTML = (currentPlayerData?.properties || []).map(p => {
-            const built = global.groupHasBuildingsUi(p.color);
-            const note = built ? `Has buildings: goes with the whole ${p.color} group` : '';
-            return `
-                <div class="asset-checkbox">
-                    <input type="checkbox" id="offer-asset-${esc(p.id)}" value="${esc(p.id)}"${built ? ` data-built-group="${esc(p.color)}"` : ''}>
-                    <label for="offer-asset-${esc(p.id)}">${global.propertyDot(p.id)}${esc(p.name)} <span class="debt-detail">${money(p.value)}</span>${note ? ` <span class="debt-detail">${esc(note)}</span>` : ''}</label>
-                </div>
-            `;
-        }).join('') || '<p class="empty-state">You have no properties to offer.</p>';
-        container.querySelectorAll('input[data-built-group]').forEach(input => {
-            input.addEventListener('change', () => {
-                container.querySelectorAll(`input[data-built-group="${CSS.escape(input.dataset.builtGroup)}"]:not(:disabled)`).forEach(other => { other.checked = input.checked; });
-            });
-        });
+        if (container) {
+            delete container.dataset.html;
+            container.innerHTML = '';
+        }
+        renderPropertyOfferAssets();
         document.querySelector('input[name="propertyOfferBasis"][value="book"]').checked = true;
         document.querySelector('input[name="propertyOfferPayWith"][value="shares"]').checked = true;
         document.getElementById('propertyOfferPriceInput').value = '';
@@ -578,10 +609,13 @@
     // value, new shares, treasury cash) from the new state.
     function refreshPropertyOffer() {
         if (!document.getElementById('propertyOfferModal')?.classList.contains('active')) return;
-        if (!corpById(offerCorpId) || global.ShareDeals.isClosed(corpById(offerCorpId))) {
+        const corp = corpById(offerCorpId);
+        if (!corp || global.ShareDeals.isClosed(corp)) {
             global.closeModal('propertyOfferModal');
             return;
         }
+        document.getElementById('propertyOfferCashNote').textContent = `${corp.ticker} has ${money(corp.cash)}`;
+        renderPropertyOfferAssets();
         renderPropertyOfferPreview();
     }
 

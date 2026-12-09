@@ -683,7 +683,8 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
 
 .rent-ladder {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: var(--s1);
 }
 
@@ -898,18 +899,19 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
     .action-btn-object { max-width: 16ch; }
 }
 
-/* Moves: one row of icon tools, only the ones you can take now */
+/* Moves: a row of icon tools, only the ones you can take now */
 .move-tools {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--s2);
 }
 
 .move-tool {
     position: relative;
-    flex: 1 1 0;
-    min-width: 0;
-    /* A fifth of the row at most, so one or two tools don't stretch across it */
-    max-width: calc((100% - 4 * var(--s2)) / 5);
+    flex: 1 1 56px;
+    min-width: 56px;
+    /* Cap each tile so one or two tools don't stretch across the row */
+    max-width: calc((100% - 3 * var(--s2)) / 4);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -922,9 +924,13 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
     background: var(--note);
     box-shadow: inset 0 0 0 1px var(--rule);
     color: var(--forest);
-    font-size: var(--text-caption);
+    font-size: 0.75rem;
     font-weight: 650;
     cursor: pointer;
+}
+
+@media (min-width: 375px) {
+    .move-tool { max-width: calc((100% - 4 * var(--s2)) / 5); }
 }
 
 .move-tool > span {
@@ -1021,10 +1027,11 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
 
 .host-panel .host-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--s2);
 }
 
-.host-panel .host-actions .btn { flex: 1; }
+.host-panel .host-actions .btn { flex: 1 1 120px; }
 
 /* ── 12. Game: players and portfolio ───────────────────────────── */
 
@@ -1417,9 +1424,9 @@ button.seat-row:active { background: var(--paper-deep); }
     color: var(--on-dark);
 }
 
-.segmented-option:focus-visible {
-    outline: 2px solid var(--emerald);
-    outline-offset: 2px;
+.segmented-option:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
 }
 
 .segmented-count {
@@ -1655,6 +1662,11 @@ button.seat-row:active { background: var(--paper-deep); }
     background: var(--mint-wash);
 }
 
+.trade-destination-option:has(input:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .trade-destination-option input {
     width: 20px;
     height: 20px;
@@ -1817,6 +1829,13 @@ button.seat-row:active { background: var(--paper-deep); }
     border-radius: var(--r-control);
     background: var(--gold-wash);
     color: var(--gold-ink);
+}
+
+.rule-note.is-error {
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-control);
+    background: var(--danger-wash);
+    color: var(--danger);
 }
 
 .rule-centered { text-align: center; }
@@ -2041,6 +2060,7 @@ button.seat-row:active { background: var(--paper-deep); }
     line-height: 1.35;
     white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .board-house,
@@ -2340,7 +2360,6 @@ button.seat-row:active { background: var(--paper-deep); }
 }
 
 .corp-summary:active { transform: scale(0.97); background: var(--mint-wash); }
-.corp-summary:focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
 
 .corp-summary-head { display: flex; align-items: center; gap: var(--s2); }
 
@@ -2417,6 +2436,13 @@ button.seat-row:active { background: var(--paper-deep); }
     font-weight: 700;
     cursor: pointer;
 }
+
+.corp-sheet.is-detail .modal-close {
+    background: var(--paper);
+    box-shadow: 0 0 0 1px var(--rule);
+}
+
+.corp-sheet.is-detail .modal-close:hover { background: var(--paper-deep); }
 
 .corp-detail-head {
     display: flex;
@@ -2528,7 +2554,11 @@ button.seat-row:active { background: var(--paper-deep); }
 
 .corp-stat.is-owed .corp-stat-value { color: var(--danger); }
 
-.corp-tabs { grid-template-columns: repeat(4, 1fr); }
+.corp-tabs {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+}
 .corp-tabs .segmented-option { padding: 4px 2px; }
 
 .corp-detail [data-corp-panel] { display: none; }
@@ -2864,7 +2894,7 @@ button.policy-option:active:not(:disabled) { background: var(--mint-wash); }
     cursor: pointer;
 }
 
-.house-count-control button:disabled { opacity: 0.35; }
+.house-count-control button:disabled { opacity: 0.35; cursor: not-allowed; }
 
 #houseModalTotal {
     margin: var(--s4) 0 0 !important;

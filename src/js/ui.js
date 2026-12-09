@@ -74,6 +74,20 @@ async function copyText(text) {
     }
 }
 
+// Flashes a transient "Copied" state on a copy button without losing its idle
+// label when clicked repeatedly.
+function flashCopied(button, doneLabel = 'Copied') {
+    if (!button) return;
+    if (!button.dataset.copyLabel) button.dataset.copyLabel = button.textContent;
+    clearTimeout(button._copyTimer);
+    button.textContent = doneLabel;
+    button.classList.add('is-done');
+    button._copyTimer = setTimeout(() => {
+        button.textContent = button.dataset.copyLabel;
+        button.classList.remove('is-done');
+    }, 2000);
+}
+
 // $1,500 for whole amounts, $1,512.50 when cents matter. Negative values keep the sign.
 function formatMoney(value) {
     const amount = Number(value || 0);
@@ -258,7 +272,7 @@ function setupDialogs() {
 
 // The in-app confirm: a small sheet with the question, a confirm and a Cancel.
 // Resolves true when confirmed; Escape, the backdrop and Cancel resolve false.
-function confirmDialog({ title, message = '', confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false } = {}) {
+function confirmDialog({ title, message = '', confirmLabel = 'Continue', cancelLabel = 'Cancel', danger = false } = {}) {
     return askDialog({ title, message, confirmLabel, cancelLabel, danger });
 }
 

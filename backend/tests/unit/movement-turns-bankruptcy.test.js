@@ -139,7 +139,7 @@ describe('creditor claims, doubles, and bankruptcy liquidation', () => {
         expect(rolled.events.findIndex(e => e.type === 'bankruptcy_claim_settled')).toBeLessThan(rolled.events.findIndex(e => e.type === 'dice_roll'));
 
         const unpaidState = setup();
-        expect(() => applyAction(unpaidState, 'alice', { type: 'roll_dice', payload: {} }, { dice: [2, 3] })).toThrow('raise $30.00 more');
+        expect(() => applyAction(unpaidState, 'alice', { type: 'roll_dice', payload: {} }, { dice: [2, 3] })).toThrow('raise $30 more');
         const bankrupt = applyAction(unpaidState, 'alice', { type: 'end_turn', payload: {} });
         expect(findPlayer(bankrupt.state, 'alice').bankrupt).toBe(true);
         expect(bankrupt.state.currentPlayerIndex).toBe(1);
@@ -148,7 +148,7 @@ describe('creditor claims, doubles, and bankruptcy liquidation', () => {
         const paid = makeState({ players: [makePlayer('alice', 'Alice', { position: 37 }), makePlayer('bob', 'Bob')] });
         ownProperty(paid, 'prop-26', 'bob', 'Bob');
         const afterDoubles = applyAction(paid, 'alice', { type: 'roll_dice', payload: {} }, { dice: [1, 1] }).state;
-        expect(() => applyAction(afterDoubles, 'alice', { type: 'end_turn', payload: {} })).toThrow('Roll before ending turn');
+        expect(() => applyAction(afterDoubles, 'alice', { type: 'end_turn', payload: {} })).toThrow('Roll the dice before ending your turn.');
     });
 
     test('rent bankruptcy transfers properties & shares to player creditor or properties to corp creditor', () => {
@@ -275,14 +275,14 @@ describe('jail rules, cash ledger, host controls, and auctions', () => {
         const used = applyAction(makeState({ players: [makePlayer('alice', 'Alice', { position: 10, inJail: true, hasGetOutOfJailCard: true }), makePlayer('bob', 'Bob')] }), 'alice', { type: 'use_get_out_of_jail_card', payload: {} });
         expect(findPlayer(used.state, 'alice')).toMatchObject({ inJail: false, hasGetOutOfJailCard: false, diceRolled: false });
         expect(applyAction(used.state, 'alice', { type: 'roll_dice', payload: {} }, { dice: [1, 3] }).state.players[0].position).toBe(14);
-        expect(() => applyAction(makeState({ players: [makePlayer('alice', 'Alice', { position: 10, inJail: true }), makePlayer('bob', 'Bob')] }), 'alice', { type: 'use_get_out_of_jail_card', payload: {} })).toThrow('No Get Out of Jail Free card available');
+        expect(() => applyAction(makeState({ players: [makePlayer('alice', 'Alice', { position: 10, inJail: true }), makePlayer('bob', 'Bob')] }), 'alice', { type: 'use_get_out_of_jail_card', payload: {} })).toThrow("You don't have a Get Out of Jail Free card.");
     });
 
     test('Go to Jail on doubles (direct, card, Back 3 -> CC) ends turn and offers choice next turn', () => {
         // Community Chest Go to Jail after doubles
         let s = applyAction(makeState({ communityChestCards: [GO_TO_JAIL_CARD] }), 'alice', { type: 'roll_dice', payload: {} }, { dice: [1, 1] }).state;
         expect(findPlayer(s, 'alice')).toMatchObject({ inJail: true, position: 10, diceRolled: true });
-        expect(() => applyAction(s, 'alice', { type: 'pay_jail_fine', payload: {} })).toThrow('Jail choice must be made before rolling');
+        expect(() => applyAction(s, 'alice', { type: 'pay_jail_fine', payload: {} })).toThrow('Pay the fine or use a card before you roll.');
         s = applyAction(s, 'alice', { type: 'end_turn', payload: {} }).state;
         s = applyAction(s, 'bob', { type: 'roll_dice', payload: {} }, { dice: [1, 2] }).state;
         s = applyAction(s, 'bob', { type: 'end_turn', payload: {} }).state;
@@ -354,7 +354,7 @@ describe('jail rules, cash ledger, host controls, and auctions', () => {
         expect(() => applyAction(started.state, 'alice', { type: 'end_turn', payload: {} })).toThrow('Finish the auction first.');
         const bid = applyAction(started.state, 'bob', { type: 'place_bid', payload: { amount: 75 } });
         expect(() => applyAction(bid.state, 'bob', { type: 'pass_auction', payload: {} })).toThrow("You have the high bid, so you can't pass.");
-        expect(() => applyAction(bid.state, 'carol', { type: 'place_bid', payload: { amount: 75 } })).toThrow('Bid must exceed current bid');
+        expect(() => applyAction(bid.state, 'carol', { type: 'place_bid', payload: { amount: 75 } })).toThrow('Bid higher than the current bid.');
         expect(() => applyAction(bid.state, 'carol', { type: 'place_bid', payload: { amount: 2000 } })).toThrow('Not enough cash');
         const sold = applyAction(applyAction(bid.state, 'alice', { type: 'pass_auction', payload: {} }).state, 'carol', { type: 'pass_auction', payload: {} });
         expect(sold.state.auction).toMatchObject({ status: 'sold', winnerId: 'bob' });
@@ -384,8 +384,8 @@ describe('jail rules, cash ledger, host controls, and auctions', () => {
 
         // Doubles allows buy or auction before rolling again; unrolled starting square cannot be bought/auctioned
         const unrolled = makeState({ players: [makePlayer('alice', 'Alice', { position: 1 }), makePlayer('bob', 'Bob')] });
-        expect(() => applyAction(unrolled, 'alice', { type: 'buy_property', payload: {} })).toThrow('Roll before buying a property');
-        expect(() => applyAction(unrolled, 'alice', { type: 'start_auction', payload: {} })).toThrow('Roll before starting an auction');
+        expect(() => applyAction(unrolled, 'alice', { type: 'buy_property', payload: {} })).toThrow('Roll the dice before buying a property.');
+        expect(() => applyAction(unrolled, 'alice', { type: 'start_auction', payload: {} })).toThrow('Roll the dice before starting an auction.');
         const dblLand = applyAction(makeState({ players: [makePlayer('alice', 'Alice'), makePlayer('bob', 'Bob'), makePlayer('carol', 'Carol')] }), 'alice', { type: 'roll_dice', payload: {} }, { dice: [3, 3] }).state;
         expect(listLegalActions(dblLand, 'alice').map(a => a.type)).toEqual(expect.arrayContaining(['buy_property', 'start_auction', 'roll_dice']));
         expect(applyAction(dblLand, 'alice', { type: 'buy_property', payload: {} }).state.properties.find(p => p.name === 'Oriental Avenue').ownerId).toBe('alice');

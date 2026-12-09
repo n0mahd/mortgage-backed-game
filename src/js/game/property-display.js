@@ -167,7 +167,7 @@ function renderSeat(player, isMe, turnPlayerId) {
         .filter(Boolean).join(' ');
     const badges = player.bankrupt
         ? '<span class="badge badge-danger">Bankrupt</span>'
-        : (player.inJail && !(isMe && player.userId === turnPlayerId) ? '<span class="badge badge-gold">In Jail</span>' : '')
+        : (player.inJail && !(isMe && player.userId === turnPlayerId) ? '<span class="badge badge-gold">In jail</span>' : '')
             // In Jail on your turn, Use Card in the dock already says you have one.
             + (player.hasGetOutOfJailCard && !player.bankrupt && !(isMe && player.inJail && player.userId === turnPlayerId) ? '<span class="badge badge-gold">Jail card</span>' : '');
     const name = isMe ? 'Your deeds' : player.name;

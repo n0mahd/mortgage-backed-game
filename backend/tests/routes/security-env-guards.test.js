@@ -124,7 +124,7 @@ describe('production rate limits', () => {
         await request(ctx.app).post('/api/auth/send-otp').send({ email: 'limit@example.com' }).expect(200);
         await request(ctx.app).post('/api/auth/send-otp').send({ email: 'limit@example.com' }).expect(200);
         const authLim = await request(ctx.app).post('/api/auth/send-otp').send({ email: 'limit@example.com' }).expect(429);
-        expect(authLim.body.error).toBe('Too many requests');
+        expect(authLim.body.error).toBe('Too many tries. Wait a minute and try again.');
         expect(authLim.headers['retry-after']).toBeTruthy();
         expect(authLim.headers['x-ratelimit-remaining']).toBe('0');
 

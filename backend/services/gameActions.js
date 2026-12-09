@@ -141,8 +141,8 @@ function startGameForRoom({ roomId, actorUserId, gameState, settings }) {
     if (!roomId) throw new GameRuleError(400, 'room_id required');
 
     const room = getRoom(roomId);
-    if (!room) throw new GameRuleError(404, 'Room not found');
-    if (room.host_id !== actorUserId) throw new GameRuleError(403, 'Not the host');
+    if (!room) throw new GameRuleError(404, 'Game not found.');
+    if (room.host_id !== actorUserId) throw new GameRuleError(403, 'Only the host can do that.');
 
     const existingGame = getGameByRoom(roomId);
     if (existingGame) return projectGameForClient(parseGame(existingGame));
@@ -195,7 +195,7 @@ function applyGameAction({ gameId, actorUserId, actionId, type, payload, expecte
         const game = getGame(gameId);
         if (!game) throw new GameRuleError(404, 'Game not found');
         if (game.state_version !== expectedVersion) {
-            const err = new GameRuleError(409, 'Stale game state');
+            const err = new GameRuleError(409, 'Someone moved first, so nothing changed. Refresh and try again.');
             err.stateVersion = game.state_version;
             throw err;
         }
@@ -259,11 +259,11 @@ function repairGameState({ gameId, actorUserId, gameState, actionType, expectedV
 
     const game = getGame(gameId);
     if (!game) throw new GameRuleError(404, 'Game not found');
-    if (!canViewRoom(game.room_id, actorUserId)) throw new GameRuleError(403, 'Not a room member');
+    if (!canViewRoom(game.room_id, actorUserId)) throw new GameRuleError(403, "You're not in this game.");
     const room = getRoom(game.room_id);
-    if (!room || room.host_id !== actorUserId) throw new GameRuleError(403, 'Not the host');
+    if (!room || room.host_id !== actorUserId) throw new GameRuleError(403, 'Only the host can do that.');
     if (game.state_version !== expectedVersion) {
-        const err = new GameRuleError(409, 'Stale game state');
+        const err = new GameRuleError(409, 'Someone moved first, so nothing changed. Refresh and try again.');
         err.stateVersion = game.state_version;
         throw err;
     }

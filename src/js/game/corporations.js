@@ -8,12 +8,14 @@
 
 // Open IPO Modal
 async function openIPOModal() {
+    const tickerInput = document.getElementById('ipoTicker');
+    if (tickerInput) tickerInput.value = '';
     const assetsHtml = currentPlayerData.properties.map(p => {
         const built = groupHasBuildingsUi(p.color);
         return `
         <div class="asset-checkbox">
             <input type="checkbox" id="ipo-asset-${escapeHtml(p.id)}" value="${escapeHtml(p.id)}"${built ? ` data-built-group="${escapeHtml(p.color)}"` : ''}>
-            <label for="ipo-asset-${escapeHtml(p.id)}">${propertyDot(p.id)}${escapeHtml(p.name)} <span class="debt-detail">${formatMoney(p.value)}</span>${built ? ` <span class="debt-detail">Has buildings: goes in with the whole ${escapeHtml(p.color)} group</span>` : ''}</label>
+            <label for="ipo-asset-${escapeHtml(p.id)}">${propertyDot(p.id)}${escapeHtml(p.name)} <span class="debt-detail">${formatMoney(p.value)}</span>${built ? ` <span class="debt-detail">Whole ${escapeHtml(p.color)} set</span>` : ''}</label>
         </div>
     `;
     }).join('');
@@ -37,7 +39,7 @@ async function openIPOModal() {
 }
 
 async function createIPO() {
-    const ticker = document.getElementById('ipoTicker').value.toUpperCase();
+    const ticker = document.getElementById('ipoTicker').value.trim().toUpperCase();
 
     if (!ticker) {
         showSheetError('ipoModal', 'Pick a ticker, like PROP.');
@@ -49,7 +51,7 @@ async function createIPO() {
         .map(cb => currentPlayerData.properties.find(p => p.id === cb.value));
 
     if (selectedAssets.length === 0) {
-        showSheetError('ipoModal', 'Tick at least one property.');
+        showSheetError('ipoModal', 'Pick at least one property.');
         return;
     }
 
@@ -416,7 +418,7 @@ function renderCorporationOverview(corp) {
         : '';
     const hasCash = Number(currentPlayerData?.cash || 0) > 0 && !currentPlayerData?.bankrupt;
     const addCashMove = runsIt && hasCash
-        ? `<button class="btn btn-secondary btn-sm" data-game-action="open-add-cash-to-corporation" data-corp-id="${escapeHtml(corp.id)}">Add cash</button>`
+        ? `<button class="btn btn-secondary btn-sm" data-game-action="open-add-cash-to-corporation" data-corp-id="${escapeHtml(corp.id)}"${canAct ? '' : ' disabled'}>Add cash${canAct ? '' : `<small>${anytimeMoveHoldNote()}</small>`}</button>`
         : '';
     const buyable = getBuyableListedShares(corp);
     const listed = getTreasuryListedShares(corp);
@@ -427,7 +429,7 @@ function renderCorporationOverview(corp) {
                 <label for="buyShares-${escapeHtml(corp.id)}">Buy ${escapeHtml(corp.ticker)} shares · ${ShareDeals.perShare(shareValue)}</label>
                 <input type="number" inputmode="numeric" id="buyShares-${escapeHtml(corp.id)}" data-corp-id="${escapeHtml(corp.id)}" min="1" max="${buyable}" placeholder="Up to ${ShareDeals.count(buyable)} (${ShareDeals.percent(buyable, corp.totalShares)})">
                 <span class="corp-hint" id="buySharesTotal-${escapeHtml(corp.id)}" aria-live="polite"></span>
-                <button class="btn btn-primary" data-game-action="buy-shares" data-corp-id="${escapeHtml(corp.id)}">Buy</button>
+                <button class="btn btn-primary" data-game-action="buy-shares" data-corp-id="${escapeHtml(corp.id)}">Buy shares</button>
             </div>
         `
         : (listed > 0
@@ -512,16 +514,16 @@ function renderChairmanGovernance(corp) {
     }).join('');
     const majorityControl = hasMajoritySharesUi(corp, currentUser.id) && majorityCandidates.length ? `
                 <div class="governance-control">
-                    <label for="chairmanMajority-${escapeHtml(corp.id)}">Make chairman</label>
+                    <label for="chairmanMajority-${escapeHtml(corp.id)}">New chairman</label>
                     <select id="chairmanMajority-${escapeHtml(corp.id)}">${optionsFor(majorityCandidates)}</select>
-                    <button class="btn btn-primary btn-sm" data-game-action="change-chairman-majority" data-corp-id="${escapeHtml(corp.id)}">Change Chairman</button>
+                    <button class="btn btn-primary btn-sm" data-game-action="change-chairman-majority" data-corp-id="${escapeHtml(corp.id)}">Make chairman</button>
                 </div>
             ` : '';
     const voteControl = myShares > 0 && voteCandidates.length ? `
                 <div class="governance-control">
                     <label for="chairmanVoteCandidate-${escapeHtml(corp.id)}">Vote for chairman</label>
                     <select id="chairmanVoteCandidate-${escapeHtml(corp.id)}">${optionsFor(voteCandidates)}</select>
-                    <button class="btn btn-secondary btn-sm" data-game-action="propose-chairman-vote" data-corp-id="${escapeHtml(corp.id)}">Propose</button>
+                    <button class="btn btn-secondary btn-sm" data-game-action="propose-chairman-vote" data-corp-id="${escapeHtml(corp.id)}">Start vote</button>
                 </div>
             ` : '';
     if (!openVotesHtml && !majorityControl && !voteControl) return '';
@@ -641,7 +643,7 @@ function openAddToCorporationModal(corpId) {
 function addToCorporationAssetsHtml(properties, idPrefix) {
     return properties.map(p => {
         const built = groupHasBuildingsUi(p.color);
-        const note = built ? `Has buildings: goes in with the whole ${p.color} group` : '';
+        const note = built ? `Whole ${p.color} set` : '';
         return `
         <div class="asset-checkbox">
             <input type="checkbox" id="${idPrefix}-${escapeHtml(p.id)}" value="${escapeHtml(p.id)}"${built ? ` data-built-group="${escapeHtml(p.color)}"` : ''}>

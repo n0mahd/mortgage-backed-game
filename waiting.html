@@ -14,8 +14,8 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <title>Waiting room — Mortgage Backed Monopoly</title>
     <link rel="preload" href="src/assets/fonts/besley-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="src/css/tokens.css?v=15">
-    <link rel="stylesheet" href="src/css/base.css?v=1">
+    <link rel="stylesheet" href="src/css/tokens.css?v=16">
+    <link rel="stylesheet" href="src/css/base.css?v=2">
 </head>
 <body>
     <div class="container">
@@ -40,8 +40,8 @@
                         <label for="guest-player-name">Your player name</label>
                         <input type="text" id="guest-player-name" placeholder="Your name" autocomplete="nickname" required>
                     </div>
-                    <div id="guest-join-error" class="error-message"></div>
-                    <button id="guest-join-btn" class="btn btn-primary">Join Game</button>
+                    <div id="guest-join-error" class="error-message" role="alert"></div>
+                    <button id="guest-join-btn" class="btn btn-primary">Join game</button>
                 </div>
                 <a class="quiet-link" href="index.html">Back to home</a>
             </div>
@@ -140,7 +140,7 @@
             <div class="form-group">
                 <textarea id="agent-invite-prompt" class="agent-invite-prompt" rows="9" readonly aria-labelledby="agent-invite-agent-title"></textarea>
             </div>
-            <div class="sheet-actions modal-actions">
+            <div class="sheet-actions">
                 <button id="agent-invite-copy-btn" class="btn btn-primary">Copy invite</button>
                 <button id="agent-invite-close-btn" data-dialog-cancel class="btn btn-secondary">Done</button>
             </div>
@@ -148,11 +148,12 @@
     </div>
 
     <script src="/socket.io/socket.io.min.js"></script>
-    <script src="src/js/api.js?v=24"></script>
-    <script src="src/js/ui.js?v=5"></script>
-    <script src="src/js/room-resume.js?v=3"></script>
-    <script src="src/js/rejoin-prompts.js?v=5"></script>
-    <script src="src/js/agent-invites.js?v=5"></script>
-    <script src="src/js/waiting.js?v=30"></script>
+    <script src="src/js/api.js?v=25"></script>
+    <script src="src/js/number-inputs.js?v=2"></script>
+    <script src="src/js/ui.js?v=6"></script>
+    <script src="src/js/room-resume.js?v=4"></script>
+    <script src="src/js/rejoin-prompts.js?v=6"></script>
+    <script src="src/js/agent-invites.js?v=6"></script>
+    <script src="src/js/waiting.js?v=31"></script>
 </body>
 </html>

@@ -239,7 +239,7 @@ function updatePlayerAssets(playerNumber) {
             renderedGroups.add(p.color);
             return `
         <div class="asset-locked-group">
-            <p class="asset-locked-note">The ${escapeHtml(p.color)} group has buildings, so these can't be traded. IPO the group and sell shares instead.</p>
+            <p class="asset-locked-note">The ${escapeHtml(p.color)} set has buildings, so these can't be traded. IPO the set and sell shares instead.</p>
             ${lockedGroups.get(p.color).map(street => `
             <div class="asset-locked-row">${propertyDot(street.id)}${escapeHtml(street.name)}<span class="debt-detail">${formatMoney(street.value)}</span></div>`).join('')}
         </div>
@@ -265,7 +265,7 @@ function updatePlayerAssets(playerNumber) {
             const inputId = `${playerNumber}-shares-${escapeHtml(corp.id)}`;
             return `
                 <div class="asset-checkbox asset-shares">
-                    <input type="number" class="trade-share-input" id="${inputId}" data-corp-id="${escapeHtml(corp.id)}" data-total-shares="${Number(corp.totalShares)}" min="0" max="${Number(corp.sharesOwned)}" step="1" value="0">
+                    <input type="number" class="trade-share-input" id="${inputId}" data-corp-id="${escapeHtml(corp.id)}" data-total-shares="${Number(corp.totalShares)}" min="0" max="${Number(corp.sharesOwned)}" step="1" inputmode="numeric" value="0">
                     <label for="${inputId}">${escapeHtml(corp.ticker)} shares (${ShareDeals.count(corp.sharesOwned)} · ${ShareDeals.percent(corp.sharesOwned, corp.totalShares)})</label>
                     <span class="trade-share-pct" aria-live="polite"></span>
                 </div>
@@ -335,6 +335,7 @@ let paymentReturnChoice = 'shares'; // the same, for cash sent to your company
 // Shows the form for a trade or for adding to your own company: headings,
 // cash boxes, "What do you get back?" and the button.
 function renderTradeFormMode(mode) {
+    document.querySelector('.trade-swap')?.toggleAttribute('hidden', mode.kind === 'add' || mode.kind === 'merge');
     if (mode.kind === 'merge') {
         document.getElementById('player1Heading').textContent = mode.targetSide === 'player2' ? `${mode.acquirer.ticker} buys` : `${mode.target.ticker} gives`;
         document.getElementById('player2Heading').textContent = mode.targetSide === 'player2' ? `${mode.target.ticker} gives` : `${mode.acquirer.ticker} buys`;
@@ -393,7 +394,7 @@ function renderCorporationTradeAssets(container, playerNumber, corp, holderKey) 
     const propsHtml = props.map(p => {
         const value = propertyAssetValue(p);
         if (groupHasBuildingsUi(p.color)) {
-            return `<div class="asset-locked-row">${propertyDot(p.id)}${escapeHtml(p.name)}<span class="debt-detail">Built group: can't be traded</span></div>`;
+            return `<div class="asset-locked-row">${propertyDot(p.id)}${escapeHtml(p.name)}<span class="debt-detail">Built set: can't be traded</span></div>`;
         }
         return `
         <div class="asset-checkbox">
@@ -405,7 +406,7 @@ function renderCorporationTradeAssets(container, playerNumber, corp, holderKey) 
     const inputId = `${playerNumber}-shares-${escapeHtml(corp.id)}`;
     const sharesHtml = treasury > 0 ? `
         <div class="asset-checkbox asset-shares">
-            <input type="number" class="trade-share-input" id="${inputId}" data-corp-id="${escapeHtml(corp.id)}" data-total-shares="${Number(corp.totalShares)}" min="0" max="${treasury}" step="1" value="0">
+            <input type="number" class="trade-share-input" id="${inputId}" data-corp-id="${escapeHtml(corp.id)}" data-total-shares="${Number(corp.totalShares)}" min="0" max="${treasury}" step="1" inputmode="numeric" value="0">
             <label for="${inputId}">${escapeHtml(corp.ticker)} shares for sale (${ShareDeals.count(treasury)} · ${ShareDeals.percent(treasury, corp.totalShares)})</label>
             <span class="trade-share-pct" aria-live="polite"></span>
         </div>` : '';
@@ -413,7 +414,7 @@ function renderCorporationTradeAssets(container, playerNumber, corp, holderKey) 
     const issuesToPlayer = !tradeSideCorp(otherTradeSide(playerNumber));
     const newSharesHtml = issuesToPlayer ? `
         <div class="asset-checkbox asset-shares">
-            <input type="number" class="trade-new-shares-input" id="${playerNumber}NewShares" data-corp-id="${escapeHtml(corp.id)}" min="0" step="1" value="0">
+            <input type="number" class="trade-new-shares-input" id="${playerNumber}NewShares" data-corp-id="${escapeHtml(corp.id)}" min="0" step="1" inputmode="numeric" value="0">
             <label for="${playerNumber}NewShares">New ${escapeHtml(corp.ticker)} shares</label>
         </div>` : '';
     container.innerHTML = (propsHtml + sharesHtml + newSharesHtml) || `<p class="empty-state">${escapeHtml(corp.ticker)} has no properties or shares to offer. It can still pay cash.</p>`;
@@ -738,7 +739,7 @@ function offerPropertyForShares(corpId) {
     updatePlayerAssets('player2');
     updateMarketActionState();
     const shareInput = document.querySelector(`#player2Assets .trade-share-input[data-corp-id="${CSS.escape(corp.id)}"]`);
-    showMarketStatus(`Tick the property you're offering, then enter how many ${corp.ticker} shares you want back.`, 'info');
+    showMarketStatus(`Pick the property you're offering, then enter how many ${corp.ticker} shares you want back.`, 'info');
     document.querySelector('#market .market-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     shareInput?.focus({ preventScroll: true });
 }
@@ -776,7 +777,7 @@ function updateMarketActionState() {
     if (paymentBtn) {
         paymentBtn.disabled = !renderPaymentReturn().valid;
         const amount = paymentTerms().amount;
-        paymentBtn.textContent = amount > 0 ? `Send ${formatMoney(amount)}` : 'Send';
+        paymentBtn.textContent = amount > 0 ? `Send ${formatMoney(amount)}` : 'Send cash';
     }
     renderTradePreview(addPreview);
 }
@@ -814,8 +815,20 @@ function renderPaymentReturn() {
             preview.dataset.html = previewHtml;
         }
     }
+    const max = Math.max(0, Number(currentPlayerData?.cash) || 0);
+    const covered = terms.amount <= max;
+    const payInput = document.getElementById('paymentAmount');
+    const payMaxLabel = document.getElementById('paymentCashMax');
+    if (payInput) {
+        payInput.max = max;
+        payInput.setAttribute('aria-invalid', String(!covered));
+    }
+    if (payMaxLabel) {
+        payMaxLabel.textContent = `(max ${formatMoney(max)})`;
+        payMaxLabel.classList.toggle('is-over', !covered);
+    }
     const recipient = terms.to.corp ? !ShareDeals.isClosed(terms.to.corp) : (!!terms.to.player && terms.to.userId !== currentUser.id);
-    return { valid: recipient && terms.amount > 0 };
+    return { valid: recipient && terms.amount > 0 && covered };
 }
 
 // The most cash a trade side's player can put in: what they hold, never below zero.
@@ -909,8 +922,8 @@ function renderTradeOffers() {
                     <div class="trade-offer-actions">
                         ${canAccept ? `<button class="btn btn-success btn-sm" data-game-action="accept-trade-offer" data-offer-id="${escapeHtml(offer.id)}">Accept</button>` : ''}
                         ${canAccept ? `<button class="btn btn-secondary btn-sm" data-game-action="counter-trade-offer" data-offer-id="${escapeHtml(offer.id)}">Counter</button>` : ''}
-                        ${canCancel ? `<button class="btn btn-secondary btn-sm" data-game-action="cancel-trade-offer" data-offer-id="${escapeHtml(offer.id)}">${expired ? 'Clear Expired' : (canAccept ? 'Decline' : 'Cancel')}</button>` : ''}
-                        ${canHostCancel ? `<button class="btn btn-danger btn-sm" data-game-action="host-cancel-trade-offer" data-offer-id="${escapeHtml(offer.id)}">${expired ? 'Clear Expired' : 'Host Cancel'}</button>` : ''}
+                        ${canCancel ? `<button class="btn btn-secondary btn-sm" data-game-action="cancel-trade-offer" data-offer-id="${escapeHtml(offer.id)}">${expired ? 'Dismiss' : (canAccept ? 'Decline' : 'Withdraw')}</button>` : ''}
+                        ${canHostCancel ? `<button class="btn btn-danger btn-sm" data-game-action="host-cancel-trade-offer" data-offer-id="${escapeHtml(offer.id)}">${expired ? 'Dismiss' : 'Cancel offer'}</button>` : ''}
                     </div>
                 ` : `<p class="empty-state">${escapeHtml(expired || canClearExpired ? 'Expired' : `Waiting on ${offer.recipientId === currentUser.id ? 'you' : offer.recipientName}`)}</p>`}
             </div>
@@ -971,11 +984,17 @@ function renderPastTrades() {
     const players = currentGame.game_state.players || [];
     renderPastTradesFilter(players);
     const involves = (offer, userId) => offer.player1Id === userId || offer.player2Id === userId;
-    const past = (currentGame.game_state.marketOffers || [])
-        .filter(offer => offer.status !== 'pending')
+    const allPast = (currentGame.game_state.marketOffers || [])
+        .filter(offer => offer.status !== 'pending');
+    const past = allPast
         .filter(offer => pastTradesFilter === 'all' || involves(offer, pastTradesFilter === 'mine' ? currentUser.id : pastTradesFilter))
         .sort((a, b) => String(b.resolvedAt || b.createdAt || '').localeCompare(String(a.resolvedAt || a.createdAt || '')));
     if (past.length === 0) {
+        if (allPast.length > 0 && pastTradesFilter !== 'all') {
+            const name = pastTradesFilter === 'mine' ? 'you' : (players.find(p => p.userId === pastTradesFilter)?.name || 'this player');
+            setPastTradesHtml(container, `<p class="empty-state">No deals for ${escapeHtml(name)}. <button type="button" class="link-btn" data-game-action="past-trades-show-all">Show all (${allPast.length})</button></p>`);
+            return;
+        }
         const name = players.find(p => p.userId === pastTradesFilter)?.name;
         const empty = pastTradesFilter === 'all' || pastTradesFilter === 'mine' ? 'Nothing yet.'
             : `Nothing yet for ${name || 'this player'}.`;
@@ -1048,6 +1067,12 @@ function renderPastTradesFilter(players) {
 
 function showMorePastTrades() {
     pastTradesShown += PAST_TRADES_PAGE;
+    renderPastTrades();
+}
+
+function showAllPastTrades() {
+    pastTradesFilter = 'all';
+    pastTradesShown = PAST_TRADES_PAGE;
     renderPastTrades();
 }
 
@@ -1241,7 +1266,7 @@ function dropClosedTradeCounter() {
     // Your own counter just closed it; the send confirms that.
     if (offer?.status === 'countered' && offer.resolvedById === currentUser.id) return;
     const whose = offer?.proposedByName ? `${offer.proposedByName}'s offer` : 'That offer';
-    showMarketStatus(`${whose} is no longer open, so sending this makes a new trade proposal.`, 'info');
+    showMarketStatus(`${whose} is no longer open, so sending this makes a new offer.`, 'info');
 }
 
 function renderTradeCounterBanner() {
@@ -1351,7 +1376,7 @@ async function executeTransaction() {
 async function submitTradeAddToCorporation(corp) {
     const assetIds = Array.from(document.querySelectorAll('#player1Assets input[type="checkbox"]:checked')).map(cb => cb.value);
     if (!assetIds.length) {
-        showMarketStatus(`Tick the properties to put into ${corp.ticker}.`, 'error');
+        showMarketStatus(`Pick the properties to put into ${corp.ticker}.`, 'error');
         return;
     }
     const issueShares = document.querySelector('#player2Destination input[name="tradeAddReturn"]:checked')?.value === 'shares';

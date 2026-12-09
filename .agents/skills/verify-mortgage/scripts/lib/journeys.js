@@ -822,7 +822,7 @@ async function copySeatLink(j, host, playerName) {
     await j.see(host, row, null, { what: `${playerName}'s row in Manage players` });
     const [response] = await Promise.all([
         host.page.waitForResponse(res => /\/members\/[^/]+\/link$/.test(res.url()) && res.request().method() === 'POST', { timeout: 15000 }),
-        row.getByRole('button', { name: 'Copy link' }).click(),
+        row.getByRole('button', { name: 'Copy player link' }).click(),
     ]);
     const served = (await response.json()).url;
     await j.see(host, '#manage-room-status', playerName);
@@ -851,7 +851,7 @@ const JOURNEYS = [
         async run(j) {
             const p = await j.person('Ava', { device: 'phone' });
             await j.goto(p, '/');
-            await j.see(p, 'a[href="auth.html?mode=register"]', 'Create New Game');
+            await j.see(p, 'a[href="auth.html?mode=register"]', 'Create new game');
             await j.layout(p, 'Home page');
             await j.click(p, 'a[href="auth.html?mode=register"]');
             await j.url(p, /auth\.html\?mode=register/);
@@ -964,7 +964,7 @@ const JOURNEYS = [
             await j.see(p, '#sent-to-email', email);
             await j.shot(p, 'enter-code');
             j.say('a wrong code is refused');
-            p.expectIssues = /Verify code error: Error: Invalid or expired code/;
+            p.expectIssues = /Verify code error: Error: (?:Invalid or expired code|That code is wrong or expired)/;
             await j.fill(p, '#code-input', '000000');
             await j.click(p, '#verify-code-btn');
             await j.see(p, '#code-error', /./);
@@ -1044,7 +1044,7 @@ const JOURNEYS = [
             await j.click(guest, '.app-bar-back');
             await j.url(guest, /lobby\.html/);
             await j.see(guest, '#guest-banner', /account/i);
-            await j.see(guest, `#active-rooms-list [data-room-id="${roomId}"]`, 'In Progress');
+            await j.see(guest, `#active-rooms-list [data-room-id="${roomId}"]`, 'In progress');
             await j.shot(guest, 'guest-my-games');
             await j.layout(guest, 'My games (guest banner)');
             await guest.page.locator('#guest-banner a', { hasText: /Create an account/i }).click();
@@ -1058,7 +1058,7 @@ const JOURNEYS = [
             await j.url(guest, /lobby\.html/);
             await j.see(guest, '#account-name', username);
             await j.gone(guest, '#guest-banner');
-            await j.see(guest, `#active-rooms-list [data-room-id="${roomId}"]`, 'In Progress');
+            await j.see(guest, `#active-rooms-list [data-room-id="${roomId}"]`, 'In progress');
             if ((await j.userId(guest)) !== guestId) j.fail('Registering made a new user instead of upgrading the guest');
             j.say('open the game again from My games');
             await j.click(guest, `.room-card[data-room-id="${roomId}"] .room-name`);
@@ -1220,7 +1220,7 @@ const JOURNEYS = [
             j.say('My games');
             await j.goto(host, '/lobby.html');
             const waitingCard = await j.see(host, `#active-rooms-list [data-room-id="${waitingRoom.roomId}"]`, 'Waiting');
-            const liveCard = await j.see(host, `#active-rooms-list [data-room-id="${live.roomId}"]`, 'In Progress');
+            const liveCard = await j.see(host, `#active-rooms-list [data-room-id="${live.roomId}"]`, 'In progress');
             for (const card of [waitingCard, liveCard]) {
                 const text = await card.innerText();
                 if (!/Host/.test(text)) j.fail(`Room card does not say Host: ${text}`);
@@ -1239,7 +1239,7 @@ const JOURNEYS = [
             await j.see(host, '#room-name', 'Journey Waiting');
             j.say('the other player sees the game too, without Host or Manage');
             await j.goto(guest, '/lobby.html');
-            const theirs = await j.see(guest, `#active-rooms-list [data-room-id="${live.roomId}"]`, 'In Progress');
+            const theirs = await j.see(guest, `#active-rooms-list [data-room-id="${live.roomId}"]`, 'In progress');
             if (/\bHost\b/.test(await theirs.innerText())) j.fail('A non-host sees a Host badge on the room card');
             if (await j.visible(guest, `[data-room-manage="${live.roomId}"]`)) j.fail('A non-host sees Manage on the room card');
         },
@@ -1261,7 +1261,7 @@ const JOURNEYS = [
             await j.see(host, `#archived-rooms-list [data-room-id="${roomId}"]`, null, { what: 'the archived game after reload' });
             j.say('archiving is per user and does not end the game');
             await j.goto(guest, '/lobby.html');
-            await j.see(guest, `#active-rooms-list [data-room-id="${roomId}"]`, 'In Progress');
+            await j.see(guest, `#active-rooms-list [data-room-id="${roomId}"]`, 'In progress');
             const room = j.sql('SELECT status FROM rooms WHERE id = ?', [roomId])[0];
             if (room.status !== 'in_progress') j.fail(`Archiving changed the room status to ${room.status}`);
             j.say('an archived game still opens');
@@ -1567,15 +1567,15 @@ const JOURNEYS = [
             await joinRoom(j, guest, code);
             await j.see(host, '#player-count', '2/2 players');
             try {
-                await j.see(host, '#room-status', 'Room Full', { timeout: 5000 });
+                await j.see(host, '#room-status', 'Game full', { timeout: 5000 });
             } catch {
                 await j.findingWithShot(host, {
                     severity: 'low', category: 'sync',
                     title: 'The host\'s waiting room shows "Waiting for players" after the last seat fills',
-                    detail: 'Player count says 2/2, but the status chip only changes to Room Full after a reload: the room:member_change handler in src/js/waiting.js (subscribeToRoomUpdatesById) updates the list, count and Start button but never calls updateRoomStatus.',
+                    detail: 'Player count says 2/2, but the status chip only changes to Game full after a reload: the room:member_change handler in src/js/waiting.js (subscribeToRoomUpdatesById) updates the list, count and Start button but never calls updateRoomStatus.',
                 });
                 await host.page.reload();
-                await j.see(host, '#room-status', 'Room Full', { what: 'Room Full after reload' });
+                await j.see(host, '#room-status', 'Game full', { what: 'Game full after reload' });
             }
             const late = await j.person('Late', { device: 'phone' });
             await j.goto(late, `/waiting.html?code=${code}`);
@@ -2016,7 +2016,7 @@ const JOURNEYS = [
             await j.url(host, /lobby\.html\?manage=/);
             const row = await j.see(host, '.manage-player-row', 'Claude K');
             await j.see(host, row.locator('.badge'), 'AI');
-            await row.getByRole('button', { name: 'New key' }).click();
+            await row.getByRole('button', { name: 'New invite' }).click();
             await confirmInApp(j, host);
             await j.see(host, '#manageAgentKeyModal');
             await host.page.waitForFunction(() => /mbagent_/.test(document.getElementById('manage-agent-key-prompt')?.value || ''), null, { timeout: 10000 });
@@ -2071,10 +2071,10 @@ const JOURNEYS = [
             await j.see(host, '#manage-room-name', code);
             const expect = [
                 ['Hal', ['Host'], []],
-                ['Gia', ['Guest'], ['Copy link', 'Make host']],
-                ['Ana', ['Account'], ['Copy link', 'Make host']],
-                ['Claude J', ['AI'], ['New key']],
-                ['Claude W', ['AI', 'Not joined'], ['New key']],
+                ['Gia', ['Guest'], ['Copy player link', 'Make host']],
+                ['Ana', ['Account'], ['Copy player link', 'Make host']],
+                ['Claude J', ['AI'], ['New invite']],
+                ['Claude W', ['AI', 'Not joined'], ['New invite']],
             ];
             for (const [name, badges, buttons] of expect) {
                 const row = await j.see(host, host.page.locator('.manage-player-row', { has: host.page.locator('strong', { hasText: name }) }), null, { what: `${name}'s row` });
@@ -2266,7 +2266,7 @@ const JOURNEYS = [
             await j.see(host, '#manage-transfer', 'Host offer sent to Ana');
             await j.see(ana, '.host-offer', 'offered to make you host', { timeout: 10000, what: 'the offer, live on My games' });
             await host.page.locator('[data-manage-cancel-transfer]').click();
-            await j.see(host, '#manage-room-status', 'Host offer cancelled');
+            await j.see(host, '#manage-room-status', 'Host offer canceled');
             await j.gone(host, '#manage-transfer');
             await j.see(host, row.getByRole('button', { name: 'Make host' }));
             await j.gone(ana, '#host-offers-section', null, { timeout: 10000, what: 'the cancelled offer on My games' });

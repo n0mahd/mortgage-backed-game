@@ -384,6 +384,13 @@ ul { padding-left: 1.1em; }
     box-shadow: inset 0 0 0 1.5px currentColor;
 }
 
+.btn-danger.is-confirm {
+    --btn-bg: var(--danger);
+    --btn-ink: var(--on-dark);
+    --btn-press: var(--danger-press);
+    box-shadow: none;
+}
+
 .btn-ghost {
     --btn-bg: transparent;
     --btn-ink: var(--emerald);
@@ -455,6 +462,7 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 input[type="text"],
+input[type="search"],
 input[type="email"],
 input[type="password"],
 input[type="number"],
@@ -484,7 +492,7 @@ select {
 
 input::placeholder { color: var(--ink-3); }
 
-input:focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 select:focus,
 textarea:focus {
     outline: none;
@@ -1031,6 +1039,8 @@ input[type="radio"] {
 }
 
 .modal.active { display: flex; }
+
+body:has(.modal.active) { overflow: hidden; }
 
 .modal-content {
     position: relative;

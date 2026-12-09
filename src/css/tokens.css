@@ -1,6 +1,6 @@
 /*
  * Mortgage Backed Monopoly — design tokens ("Light Banknote Tabletop").
- * Load this before style.css on every page. Light only: there is no dark theme,
+ * Load this before base.css on every page. Light only: there is no dark theme,
  * and `color-scheme: only light` keeps browsers from auto-darkening the paper.
  * Rules and component guidance: documents/design-system.md
  */

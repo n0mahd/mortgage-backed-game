@@ -77,10 +77,10 @@ router.post('/password', requireAuth, authRateLimit, asyncRoute(async (req, res)
 router.post('/send-otp', authRateLimit, async (req, res) => {
     const normalizedEmail = normalizeEmail(req.body.email);
     if (!normalizedEmail || !isValidEmail(normalizedEmail)) {
-        return res.status(400).json({ error: 'Valid email required' });
+        return res.status(400).json({ error: 'Enter a valid email address.' });
     }
     if (!otpSendLimit.check(`${req.ip}:${normalizedEmail}`).allowed) {
-        return res.status(429).json({ error: 'Too many code requests' });
+        return res.status(429).json({ error: 'Too many codes sent. Wait a few minutes and try again.' });
     }
 
     const code = String(crypto.randomInt(100000, 1000000));
@@ -117,11 +117,11 @@ router.post('/verify-otp', authRateLimit, (req, res) => {
     const { token } = req.body;
     const normalizedEmail = normalizeEmail(req.body.email);
     if (!normalizedEmail || !token) {
-        return res.status(400).json({ error: 'email and token required' });
+        return res.status(400).json({ error: 'Enter your email and the 6-digit code.' });
     }
 
     if (!otpVerifyLimit.check(`${req.ip}:${normalizedEmail}`).allowed) {
-        return res.status(429).json({ error: 'Too many verification attempts' });
+        return res.status(429).json({ error: 'Too many tries. Wait a few minutes and request a new code.' });
     }
 
     const otp = db.prepare(`
@@ -131,7 +131,7 @@ router.post('/verify-otp', authRateLimit, (req, res) => {
 
     if (!otp) {
         db.prepare(`UPDATE otps SET attempts = attempts + 1 WHERE email = ? AND used = 0`).run(normalizedEmail);
-        return res.status(400).json({ error: 'Invalid or expired code' });
+        return res.status(400).json({ error: 'That code is wrong or expired. Check it or request a new one.' });
     }
 
     // Mark OTP as used
@@ -157,7 +157,7 @@ router.post('/anonymous', authRateLimit, (req, res) => {
 // GET /api/auth/me
 router.get('/me', requireAuth, (req, res) => {
     const user = accounts.getPublicUser(req.userId);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user) return res.status(404).json({ error: 'Account not found. Sign in again.' });
     res.json(user);
 });
 
@@ -174,7 +174,7 @@ function normalizeTransferCode(code) {
 // POST /api/auth/transfer-code
 router.post('/transfer-code', requireAuth, authRateLimit, (req, res) => {
     const user = db.prepare(`SELECT id FROM users WHERE id = ?`).get(req.userId);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user) return res.status(404).json({ error: 'Account not found. Sign in again.' });
 
     let code = '';
     for (let i = 0; i < TRANSFER_CODE_LENGTH; i++) {
@@ -193,7 +193,7 @@ router.post('/transfer-code', requireAuth, authRateLimit, (req, res) => {
 // POST /api/auth/redeem-transfer
 router.post('/redeem-transfer', authRateLimit, (req, res) => {
     const code = normalizeTransferCode(req.body?.code);
-    if (code.length !== TRANSFER_CODE_LENGTH) return res.status(400).json({ error: 'Enter the 8-character code' });
+    if (code.length !== TRANSFER_CODE_LENGTH) return res.status(400).json({ error: 'Enter the 8-character code from your other device.' });
     if (!transferRedeemLimit.check(req.ip).allowed) {
         return res.status(429).json({ error: 'Too many attempts. Try again later.' });
     }
@@ -203,11 +203,11 @@ router.post('/redeem-transfer', authRateLimit, (req, res) => {
         SELECT user_id FROM device_transfer_codes
         WHERE code_hash = ? AND used_at IS NULL AND expires_at > datetime('now')
     `).get(codeHash);
-    if (!record) return res.status(400).json({ error: 'That code is invalid or has expired' });
+    if (!record) return res.status(400).json({ error: 'That code is wrong or expired. Get a new one from Play on another device.' });
 
     db.prepare(`UPDATE device_transfer_codes SET used_at = datetime('now') WHERE code_hash = ?`).run(codeHash);
     const user = accounts.getPublicUser(record.user_id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (!user) return res.status(404).json({ error: 'Account not found. Sign in again.' });
     res.json({ token: makeToken(user.id), user });
 });
 

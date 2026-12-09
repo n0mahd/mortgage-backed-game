@@ -14,8 +14,8 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <title>Sign in — Mortgage Backed Monopoly</title>
     <link rel="preload" href="src/assets/fonts/besley-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="src/css/tokens.css?v=15">
-    <link rel="stylesheet" href="src/css/base.css?v=1">
+    <link rel="stylesheet" href="src/css/tokens.css?v=16">
+    <link rel="stylesheet" href="src/css/base.css?v=2">
 </head>
 <body>
     <div class="container">
@@ -46,7 +46,7 @@
                             <input type="password" id="password-input" autocomplete="current-password" required>
                         </div>
                         <div id="signin-error" class="error-message" role="alert"></div>
-                        <button type="submit" id="signin-btn" class="btn btn-primary">Sign In</button>
+                        <button type="submit" id="signin-btn" class="btn btn-primary">Sign in</button>
                     </form>
                     <div class="auth-switches">
                         <a class="quiet-link" href="#" data-auth-switch="register">Create an account</a>
@@ -58,14 +58,14 @@
                 <div id="view-register" data-auth-view="register" hidden>
                     <div class="page-title">
                         <h1>Create an account</h1>
-                        <p>Sign in on any device and keep your games.</p>
+                        <p id="register-subtitle">Sign in on any device and keep your games.</p>
                     </div>
                     <p id="register-keeps-games" class="hint" hidden>Your guest games move to this account.</p>
                     <form id="register-form" class="auth-card" novalidate>
                         <div class="form-group">
                             <label for="register-username">Username</label>
                             <input type="text" id="register-username" autocomplete="username" autocapitalize="none" spellcheck="false"
-                                   minlength="3" maxlength="24" pattern="[A-Za-z0-9_.\-]+" required aria-describedby="register-username-hint">
+                                   minlength="3" maxlength="24" pattern="[A-Za-z0-9_.\-]+" title="3 to 24 letters, numbers, dots, dashes or underscores" required aria-describedby="register-username-hint">
                             <p id="register-username-hint" class="hint">3 to 24 letters, numbers, dots, dashes or underscores.</p>
                         </div>
                         <div class="form-group">
@@ -78,7 +78,7 @@
                             <input type="password" id="register-confirm" autocomplete="new-password" maxlength="200" required>
                         </div>
                         <div id="register-error" class="error-message" role="alert"></div>
-                        <button type="submit" id="register-btn" class="btn btn-primary">Create Account</button>
+                        <button type="submit" id="register-btn" class="btn btn-primary">Create account</button>
                     </form>
                     <div class="auth-switches">
                         <a class="quiet-link" href="#" data-auth-switch="signin">I already have an account</a>
@@ -97,8 +97,8 @@
                             <label for="email-input">Email</label>
                             <input type="email" id="email-input" placeholder="you@example.com" autocomplete="email" inputmode="email" required>
                         </div>
-                        <div id="email-error" class="error-message"></div>
-                        <button id="send-code-btn" class="btn btn-primary">Send Code</button>
+                        <div id="email-error" class="error-message" role="alert"></div>
+                        <button id="send-code-btn" class="btn btn-primary">Send code</button>
                     </div>
                     <a class="quiet-link" href="#" data-auth-switch="signin">Use a password instead</a>
                 </div>
@@ -115,8 +115,8 @@
                             <input type="text" id="code-input" class="code-entry" placeholder="000000" maxlength="10"
                                    inputmode="numeric" autocomplete="one-time-code" required>
                         </div>
-                        <div id="code-error" class="error-message"></div>
-                        <button id="verify-code-btn" class="btn btn-primary">Verify Code</button>
+                        <div id="code-error" class="error-message" role="alert"></div>
+                        <button id="verify-code-btn" class="btn btn-primary">Verify code</button>
                     </div>
                     <a class="quiet-link" href="#" id="reset-email-link">Use a different email</a>
                 </div>
@@ -126,7 +126,7 @@
         </div>
     </div>
 
-    <script src="src/js/api.js?v=24"></script>
-    <script src="src/js/auth.js?v=13"></script>
+    <script src="src/js/api.js?v=25"></script>
+    <script src="src/js/auth.js?v=14"></script>
 </body>
 </html>

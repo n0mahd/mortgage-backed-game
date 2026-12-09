@@ -97,7 +97,7 @@ test.describe('Accounts, rooms, and hosting', () => {
         await page.goto(`${BASE}/waiting.html?code=BAD999`);
         await page.fill('#guest-player-name', 'Lost');
         await page.click('#guest-join-btn');
-        await expect(page.locator('#guest-join-error')).toContainText(/Room not found|Could not join room/i);
+        await expect(page.locator('#guest-join-error')).toContainText(/Game not found|Room not found|Could not join/i);
         expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBeNull();
 
         // Start a 2-player game and test decline then approve rejoin
@@ -170,7 +170,7 @@ test.describe('Accounts, rooms, and hosting', () => {
         const bobRow = page.locator('.manage-player-row', { hasText: 'Bob' });
         const [bobLinkRes] = await Promise.all([
             page.waitForResponse(res => /\/members\/[^/]+\/link$/.test(res.url())),
-            bobRow.getByRole('button', { name: 'Copy link' }).click(),
+            bobRow.getByRole('button', { name: 'Copy player link' }).click(),
         ]);
         const bobSeatUrl = new URL((await bobLinkRes.json()).url);
         const guestCtx = await browser.newContext();
@@ -189,7 +189,7 @@ test.describe('Accounts, rooms, and hosting', () => {
         const carolRow = page.locator('.manage-player-row', { hasText: 'Carol' });
         const [carolLinkRes] = await Promise.all([
             page.waitForResponse(res => /\/members\/[^/]+\/link$/.test(res.url())),
-            carolRow.getByRole('button', { name: 'Copy link' }).click(),
+            carolRow.getByRole('button', { name: 'Copy player link' }).click(),
         ]);
         const carolSeatUrl = new URL((await carolLinkRes.json()).url);
         const acctCtx = await browser.newContext();

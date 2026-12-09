@@ -8,20 +8,22 @@ function addPlayerField() {
     const div = document.createElement('div');
     div.className = 'form-group';
     div.innerHTML = `
-        <label>Player ${playerNumber}</label>
-        <input type="text" class="player-name-input" maxlength="20" autocomplete="off"
-               aria-label="Player ${playerNumber}">
+        <label for="hotseat-player-${playerNumber}">Player ${playerNumber}</label>
+        <input type="text" id="hotseat-player-${playerNumber}" class="player-name-input" maxlength="20" autocomplete="off">
     `;
     container.appendChild(div);
 
     if (playerNumber >= MAX_HOTSEAT_PLAYERS) {
-        document.getElementById('add-player-btn').disabled = true;
+        const addBtn = document.getElementById('add-player-btn');
+        addBtn.disabled = true;
+        addBtn.title = `Maximum ${MAX_HOTSEAT_PLAYERS} players reached`;
     }
 }
 
 async function startHotseatGame() {
     const errorEl = document.getElementById('hotseat-error');
     const btn = document.getElementById('start-hotseat-btn');
+    if (btn.disabled) return;
     errorEl.textContent = '';
 
     const inputs = document.querySelectorAll('.player-name-input');

@@ -125,10 +125,10 @@
         const actions = [];
         if (member.is_agent) {
             if (member.agent_seat_id && !completed) {
-                actions.push(`<button class="btn btn-secondary btn-sm" data-manage-key="${escapeHtml(member.agent_seat_id)}">New key</button>`);
+                actions.push(`<button class="btn btn-secondary btn-sm" data-manage-key="${escapeHtml(member.agent_seat_id)}">New invite</button>`);
             }
         } else if (!member.is_host) {
-            actions.push(`<button class="btn btn-secondary btn-sm" data-manage-link="${id}">Copy link</button>`);
+            actions.push(`<button class="btn btn-secondary btn-sm" data-manage-link="${id}">Copy player link</button>`);
             if (!completed) {
                 actions.push(offer && String(offer.to_member_id) === String(member.id)
                     ? '<span class="manage-player-note">Offer sent</span>'
@@ -154,7 +154,7 @@
                     <strong>${escapeHtml(seat.label || `Invited agent ${index + 1}`)}</strong>
                     <span class="manage-player-badges"><span class="badge badge-info">AI</span><span class="badge">Not joined</span></span>
                 </div>
-                ${completed ? '' : `<div class="manage-player-actions"><button class="btn btn-secondary btn-sm" data-manage-key="${escapeHtml(seat.id)}">New key</button></div>`}
+                ${completed ? '' : `<div class="manage-player-actions"><button class="btn btn-secondary btn-sm" data-manage-key="${escapeHtml(seat.id)}">New invite</button></div>`}
             </div>
         `;
     }
@@ -169,6 +169,7 @@
         try {
             const link = await createSeatLink(roomId, memberId);
             if (await copyText(link.url)) {
+                flashCopied(button);
                 setStatus(`Link for ${name} copied. Send it only to ${name}; it works for 7 days.`);
             } else {
                 showLinkOutput(link.url);
@@ -219,7 +220,7 @@
         try {
             await cancelHostTransfer(roomId);
             await refresh();
-            setStatus('Host offer cancelled.');
+            setStatus('Host offer canceled.');
             changed();
         } catch (error) {
             button.disabled = false;
@@ -230,7 +231,7 @@
     // ── Agent keys ─────────────────────────────────────────────
 
     async function newKey(seatId, button) {
-        const ok = await confirmDialog({ title: 'Give this agent a new key?', message: 'Its current key stops working right away.', confirmLabel: 'New key', danger: true });
+        const ok = await confirmDialog({ title: 'Make a new invite for this agent?', message: 'Its old invite stops working right away.', confirmLabel: 'New invite', danger: true });
         if (!ok) return;
         button.disabled = true;
         setStatus('');
@@ -239,7 +240,7 @@
             showKey(invite);
             await refresh();
         } catch (error) {
-            setStatus(`Could not make a new key: ${error.message}`, true);
+            setStatus(`Could not make a new invite: ${error.message}`, true);
         } finally {
             button.disabled = false;
         }

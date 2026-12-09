@@ -11,7 +11,7 @@ function requireWholeBuiltGroups(state, propertyIds, destination) {
         if (!groupHasBuildings(state, color)) return;
         const missing = state.properties.filter(p => p.color === color && !propertyIds.includes(p.id));
         if (missing.length) {
-            throw new GameRuleError(400, `The ${color} group has buildings, so ${destination} must take the whole group. Also select ${missing.map(p => p.name).join(' and ')}.`);
+            throw new GameRuleError(400, `The ${color} set has buildings, so ${destination} must take the whole set. Also select ${missing.map(p => p.name).join(' and ')}.`);
         }
     });
 }
@@ -186,7 +186,7 @@ function validatePropertyTransferList(state, from, ids) {
         const prop = state.properties.find(p => p.id === id);
         if (!prop || prop.ownerId !== from.userId) throw new GameRuleError(400, 'You can only trade property you own.');
         if (groupHasBuildings(state, prop.color)) {
-            throw new GameRuleError(400, `${prop.name} is in the ${prop.color} group, which has buildings. A built group can't be traded; put the whole group into an IPO and sell shares instead.`);
+            throw new GameRuleError(400, `${prop.name} is in the ${prop.color} set, which has buildings. A built set can't be traded; put the whole set into an IPO and sell shares instead.`);
         }
     });
 }

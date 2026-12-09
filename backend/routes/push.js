@@ -21,7 +21,7 @@ router.get('/config', (_req, res) => {
 router.post('/subscriptions', requireAuth, pushRateLimit, (req, res) => {
     if (!push.pushConfig().enabled) return res.status(503).json({ error: 'Alerts are not available right now' });
     const subscription = push.validateSubscription(req.body?.subscription);
-    if (!subscription) return res.status(400).json({ error: 'Unsupported push subscription' });
+    if (!subscription) return res.status(400).json({ error: "This browser couldn't set up turn alerts. Try again or use another browser." });
     push.saveSubscription(req.userId, subscription);
     res.json({ ok: true, devices: push.countSubscriptions(req.userId) });
 });

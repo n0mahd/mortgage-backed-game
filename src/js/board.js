@@ -92,7 +92,7 @@ function describeOwner(gameState, ownerId, fallbackName) {
     if (corp) {
         const chairIndex = players.findIndex(p => p.userId === corp.chairmanId);
         const chair = corp.chairmanName || players[chairIndex]?.name;
-        return { label: chair ? `${corp.ticker} (${chair}'s corporation)` : `${corp.ticker} corporation`, playerIndex: chairIndex, corporation: corp };
+        return { label: chair ? `${corp.ticker} (${chair}'s company)` : `${corp.ticker} company`, playerIndex: chairIndex, corporation: corp };
     }
     return { label: fallbackName || 'another player', playerIndex: -1, corporation: null };
 }
@@ -362,7 +362,7 @@ function renderBoardPlayers(gameState, currentUserId) {
 
 const BOARD_LEGEND = `<p class="board-legend">
     <span><span class="board-owner-tag is-sample">AB</span> owner</span>
-    <span><span class="board-owner-tag is-sample">TIC</span> corporation</span>
+    <span><span class="board-owner-tag is-sample">TIC</span> company</span>
     <span><span class="board-house">3</span> houses</span>
     <span><span class="board-hotel">H</span> hotel</span>
     <span><span class="board-legend-band"></span> color set</span>
@@ -370,7 +370,7 @@ const BOARD_LEGEND = `<p class="board-legend">
 
 // recentEvents: newest first, as loaded for the Recent events tab.
 function renderBoard(gameState, currentUserId, recentEvents = []) {
-    if (!gameState) return '<p>Loading board...</p>';
+    if (!gameState) return '<p>Loading board…</p>';
     const current = gameState.players[gameState.currentPlayerIndex];
     const focus = boardFocusPosition ?? (current ? current.position || 0 : 0);
     const lastCard = gameState.lastCardDrawn;
@@ -471,9 +471,10 @@ function previewBoardSquare(gameState, position) {
     const shown = position ?? boardFocusPosition ?? (gameState.players[gameState.currentPlayerIndex]?.position || 0);
     focus.outerHTML = renderBoardFocus(gameState, shown);
     document.querySelectorAll('.board-cell.is-focused').forEach(cell => cell.classList.remove('is-focused'));
-    if (position !== null) document.querySelector(`.board-cell[data-board-square="${position}"]`)?.classList.add('is-focused');
+    const activePos = position ?? boardFocusPosition;
+    if (activePos !== null) document.querySelector(`.board-cell[data-board-square="${activePos}"]`)?.classList.add('is-focused');
     const card = document.querySelector('.board-card');
-    if (card) card.hidden = position !== null;
+    if (card) card.hidden = activePos !== null;
 }
 
 // Helper: does player own all properties in any colour group?

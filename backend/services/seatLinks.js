@@ -23,7 +23,7 @@ function createSeatLink({ roomId, memberId, hostUserId }) {
     const room = requireRoomHost(roomId, hostUserId);
     const member = room.room_members.find(m => m.id === memberId);
     if (!member) throw new RoomError(404, 'Player not found');
-    if (member.is_agent) throw new RoomError(400, 'Agents get a new key instead of a link');
+    if (member.is_agent) throw new RoomError(400, 'AI agents use a new invite instead of a player link.');
 
     const token = crypto.randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + LINK_TTL_MS);

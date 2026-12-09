@@ -18,6 +18,12 @@
         roomId = id;
         document.getElementById('agent-invites').style.display = '';
         document.getElementById('agent-invite-create-btn').addEventListener('click', createInvite);
+        document.getElementById('agent-invite-name')?.addEventListener('keydown', event => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                createInvite();
+            }
+        });
         document.getElementById('agent-invite-copy-btn').addEventListener('click', copyPrompt);
         document.getElementById('agent-invite-close-btn').addEventListener('click', closeModal);
         document.getElementById('agent-invite-list').addEventListener('click', event => {
@@ -67,6 +73,7 @@
 
     async function createInvite() {
         const button = document.getElementById('agent-invite-create-btn');
+        if (button.disabled) return;
         const nameInput = document.getElementById('agent-invite-name');
         button.disabled = true;
         setStatus('');
@@ -76,8 +83,8 @@
             showModal(invite);
             await refresh();
         } catch (error) {
-            setStatus(error.message === 'Room is full'
-                ? 'The room is full. Raise the player limit or revoke an invite first.'
+            setStatus(/full/i.test(error.message || '')
+                ? 'This game is full. Revoke an invite to free a spot.'
                 : `Could not create an invite: ${error.message}`);
         } finally {
             button.disabled = false;
@@ -102,8 +109,8 @@
 
     async function revokeInvite(seatId, button) {
         const seat = seats.find(item => item.id === seatId);
-        const what = seat && seat.status === 'joined' ? `remove ${seat.player_name || 'this agent'} from the room` : 'cancel this invite';
-        const ok = await confirmDialog({ title: 'Revoke this agent?', message: `Its key stops working and this will ${what}.`, confirmLabel: 'Revoke', danger: true });
+        const what = seat && seat.status === 'joined' ? `remove ${seat.player_name || 'this agent'} from the game` : 'cancel this invite';
+        const ok = await confirmDialog({ title: 'Revoke this agent?', message: `Its invite stops working and this will ${what}.`, confirmLabel: 'Revoke', danger: true });
         if (!ok) return;
         button.disabled = true;
         try {

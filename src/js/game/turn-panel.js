@@ -37,7 +37,7 @@ function renderTurnTicket(gameState, currentPlayer, isMyTurn, paused) {
             <div class="turn-strip${pausedClass}" style="--turn-color:${escapeHtml(getPlayerColor(currentPlayer))}">
                 ${playerAvatarHtml(currentPlayer, 'sm')}
                 <strong class="turn-strip-title waiting-indicator">${turnLabel}<span aria-hidden="true">${escapeHtml(`${currentPlayer.name}'s turn`)}</span></strong>
-                ${currentPlayer.inJail ? '<span class="badge badge-gold">In Jail</span>' : ''}
+                ${currentPlayer.inJail ? '<span class="badge badge-gold">In jail</span>' : ''}
                 ${dice ? renderDicePair(dice, { rolling }) : ''}
             </div>`;
         if (!me) return strip;
@@ -50,7 +50,7 @@ function renderTurnTicket(gameState, currentPlayer, isMyTurn, paused) {
 
     const { hasRolled, hasMoved, rollAgain } = getRollState(gameState, currentPlayer);
     const inJail = currentPlayer.inJail;
-    const title = inJail ? 'In Jail' : (rollAgain ? 'Doubles!' : 'Your turn');
+    const title = inJail ? 'In jail' : (rollAgain ? 'Doubles!' : 'Your turn');
     const jailTurn = Math.min(Number(currentPlayer.jailTurns || 0), 2);
     const tries = inJail && !hasRolled ? `
         <span class="jail-tries" role="img" aria-label="Jail turn ${jailTurn + 1} of 3">
@@ -305,7 +305,7 @@ function renderPersonalCashWarning(currentPlayer, isMyTurn) {
 
     if (claim) {
         const owed = formatMoney(unpaid);
-        const creditor = claim.creditorName || 'the creditor';
+        const creditor = claim.creditorName || 'another player';
         const { rollAgain } = getRollState(currentGame.game_state, currentPlayer);
         if (rollAgain) {
             // Doubles: the claim is paid before the next roll, not at End Turn.
@@ -490,8 +490,9 @@ function renderActionButtons(landing) {
 
     // Buying: Auction and Buy $X. Buy needs the cash, unless a company you run can pay.
     const buyRow = () => {
-        const runsCompanies = ShareDeals.corporationsRunBy(gameState, currentPlayer.userId).length > 0;
-        const canPay = runsCompanies || Number(currentPlayer.cash) >= landing.price;
+        const corpCanPay = ShareDeals.corporationsRunBy(gameState, currentPlayer.userId)
+            .some(corp => Number(corp.cash || 0) >= landing.price);
+        const canPay = corpCanPay || Number(currentPlayer.cash) >= landing.price;
         return [
             '<button class="btn btn-secondary" data-game-action="start-auction">Auction</button>',
             canPay ? `<button class="btn btn-primary action-btn-buy" data-game-action="buy-property"><span class="action-btn-object">Buy ${escapeHtml(propertyShortName(landing.property))}</span> · ${formatMoney(landing.price)}</button>` : '',
@@ -584,14 +585,14 @@ function renderMoveTools(gameState, player, { paused = false } = {}) {
         tools.push({ icon: 'build', label: 'Build', name: 'Build houses', action: 'open-house', featured: true });
     }
     if (tradeWaiting) {
-        tools.push({ icon: 'trade', label: 'Trade', name: 'Trade proposals', action: 'open-trade-proposals', featured: true, count: tradeWaiting });
+        tools.push({ icon: 'trade', label: 'Trade', name: 'Open offers', action: 'open-trade-proposals', featured: true, count: tradeWaiting });
     } else if (active && !paused && otherPlayers) {
         tools.push({ icon: 'trade', label: 'Trade', name: 'Trade', section: 'market' });
     }
     if (openMoves) tools.push({ icon: 'borrow', label: 'Borrow', name: 'Borrow', action: 'open-debt' });
     if (openMoves && ownsProperty) tools.push({ icon: 'ipo', label: 'IPO', name: 'Create IPO', action: 'open-ipo' });
     if (corporations.length || corpVotes) {
-        tools.push({ icon: 'corps', label: 'Corps', name: 'Corporations', action: 'open-corporation', featured: corpVotes > 0, count: corpVotes });
+        tools.push({ icon: 'corps', label: 'Companies', name: 'Companies', action: 'open-corporation', featured: corpVotes > 0, count: corpVotes });
     }
     if (RuleProposals.needsMyVote()) {
         tools.push({ icon: 'vote', label: 'Vote', name: 'Rule proposal vote', action: 'open-rule-proposals', featured: true });

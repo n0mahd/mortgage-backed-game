@@ -14,8 +14,8 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <title>My games — Mortgage Backed Monopoly</title>
     <link rel="preload" href="src/assets/fonts/besley-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="src/css/tokens.css?v=15">
-    <link rel="stylesheet" href="src/css/base.css?v=1">
+    <link rel="stylesheet" href="src/css/tokens.css?v=16">
+    <link rel="stylesheet" href="src/css/base.css?v=2">
 </head>
 <body>
     <div class="container">
@@ -53,7 +53,7 @@
                 </div>
 
                 <div class="lobby-actions">
-                    <button id="show-create-room-btn" class="btn btn-primary btn-large">Create New Game</button>
+                    <button id="show-create-room-btn" class="btn btn-primary btn-large">Create new game</button>
                 </div>
 
                 <div class="rooms-section">
@@ -96,7 +96,7 @@
             </div>
             <div id="create-room-error" class="error-message" role="alert"></div>
             <div class="sheet-actions">
-                <button id="create-room-btn" class="btn btn-success">Create Game</button>
+                <button id="create-room-btn" class="btn btn-success">Create game</button>
                 <button id="cancel-create-room-btn" data-dialog-cancel class="btn btn-secondary">Cancel</button>
             </div>
         </div>
@@ -105,7 +105,7 @@
     <!-- A guest logging out can never open their games again: confirm first -->
     <div class="modal" id="guestLogoutModal" role="dialog" aria-modal="true" aria-labelledby="guest-logout-title">
         <div class="modal-content">
-            <div class="modal-header" id="guest-logout-title">Log out of this guest?</div>
+            <div class="modal-header" id="guest-logout-title">Log out as a guest?</div>
             <p class="modal-hint">You'll lose your guest games for good. Create an account to keep them.</p>
             <div class="sheet-actions">
                 <a id="guest-logout-register" class="btn btn-primary" href="auth.html?mode=register&amp;next=lobby.html">Create an account</a>
@@ -134,7 +134,7 @@
             </div>
             <div id="set-password-error" class="error-message" role="alert"></div>
             <div class="sheet-actions">
-                <button type="submit" id="set-password-save-btn" class="btn btn-primary">Save Password</button>
+                <button type="submit" id="set-password-save-btn" class="btn btn-primary">Save password</button>
                 <button type="button" id="set-password-cancel-btn" data-dialog-cancel class="btn btn-secondary">Cancel</button>
             </div>
         </form>
@@ -151,7 +151,7 @@
             </div>
             <div id="manage-room-status" class="market-status" role="status"></div>
             <div id="manage-link-output" class="form-group manage-link-output" hidden>
-                <label for="manage-link-url">Seat link: copy it and send it to the player</label>
+                <label for="manage-link-url">Player link: copy and send only to them</label>
                 <input type="text" id="manage-link-url" readonly>
             </div>
             <div class="sheet-actions">
@@ -160,16 +160,16 @@
         </div>
     </div>
 
-    <!-- A new agent key, shown once (like the waiting room's agent invite) -->
+    <!-- A new agent invite, shown once (like the waiting room's agent invite) -->
     <div class="modal" id="manageAgentKeyModal">
         <div class="modal-content">
-            <div class="modal-header">New agent key</div>
-            <p class="modal-hint">The old key no longer works. Paste this into the agent's chat. Shown only once.</p>
+            <div class="modal-header">New agent invite</div>
+            <p class="modal-hint">The old invite no longer works. Paste this into the agent's chat. Shown only once.</p>
             <p class="modal-hint">Connector address: <code id="manage-agent-key-mcp-url"></code></p>
             <div class="form-group">
-                <textarea id="manage-agent-key-prompt" class="agent-invite-prompt" rows="9" readonly aria-label="Agent invite with the new key"></textarea>
+                <textarea id="manage-agent-key-prompt" class="agent-invite-prompt" rows="9" readonly aria-label="New agent invite"></textarea>
             </div>
-            <div class="sheet-actions modal-actions">
+            <div class="sheet-actions">
                 <button type="button" id="manage-agent-key-copy-btn" class="btn btn-primary">Copy invite</button>
                 <button type="button" id="manage-agent-key-close-btn" data-dialog-cancel class="btn btn-secondary">Done</button>
             </div>
@@ -177,10 +177,10 @@
     </div>
 
     <script src="/socket.io/socket.io.min.js"></script>
-    <script src="src/js/api.js?v=24"></script>
-    <script src="src/js/number-inputs.js?v=1"></script>
-    <script src="src/js/ui.js?v=5"></script>
-    <script src="src/js/manage-room.js?v=6"></script>
-    <script src="src/js/lobby.js?v=25"></script>
+    <script src="src/js/api.js?v=25"></script>
+    <script src="src/js/number-inputs.js?v=2"></script>
+    <script src="src/js/ui.js?v=6"></script>
+    <script src="src/js/manage-room.js?v=7"></script>
+    <script src="src/js/lobby.js?v=26"></script>
 </body>
 </html>

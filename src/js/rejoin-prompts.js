@@ -23,13 +23,13 @@
         modal.setAttribute('data-modal-static', '');
         modal.innerHTML = `
             <div class="modal-content">
-                <div class="modal-header" id="rejoinPromptTitle">Rejoin request</div>
+                <div class="modal-header" id="rejoinPromptTitle">Let player back in?</div>
                 <p class="rejoin-prompt-text"></p>
                 <p class="rejoin-prompt-warning" role="alert" hidden></p>
                 <p class="error-message rejoin-prompt-error"></p>
-                <div class="sheet-actions modal-actions">
-                    <button type="button" class="btn btn-secondary" data-decision="deny">Decline</button>
+                <div class="sheet-actions">
                     <button type="button" class="btn btn-primary" data-decision="approve">Approve</button>
+                    <button type="button" class="btn btn-secondary" data-decision="deny">Decline</button>
                 </div>
             </div>`;
         modal.querySelectorAll('[data-decision]').forEach(button => {
@@ -43,6 +43,9 @@
         const el = ensureModal();
         shownId = request.id;
         const name = request.playerName;
+        el.querySelector('#rejoinPromptTitle').textContent = name
+            ? `Let ${name} back in?`
+            : 'Let another device in?';
         el.querySelector('.rejoin-prompt-text').textContent = name
             ? `A device wants to play as ${name}. Approve only if ${name} just asked you.`
             : 'A device wants to play every seat in this game. Approve only if you just asked for this.';

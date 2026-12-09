@@ -57,7 +57,7 @@ function isOnStep(value, step) {
 // Returns { value } or { error } for a value of one rule.
 function validateRuleValue(rule, raw) {
     const spec = RULES[rule];
-    if (!spec) return { error: `Choose a rule to change: ${RULE_KEYS.join(' or ')}.` };
+    if (!spec) return { error: `Choose a rule to change: ${RULE_KEYS.map(key => RULES[key].label).join(' or ')}.` };
     const value = raw === undefined || raw === null || raw === '' ? NaN : Number(raw);
     const range = spec.unit === 'percent'
         ? `${spec.min}% to ${spec.max}%, in steps of ${spec.step}%`

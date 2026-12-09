@@ -32,7 +32,6 @@ const GATEWAY_ERROR_STATUSES = [502, 503, 504, 520, 521, 522, 523, 524, 525, 526
 
 // Newest game events, as loaded for the Recent events tab (the Board tab shows a few).
 let recentGameEvents = [];
-let gameLogNeedsFetch = false;
 // Hidden tabs/panels skip full DOM rebuilds until opened (or visible on desktop).
 const dirtyGameTabs = new Set();
 // The Recent events filter (a LOG_EVENT_FILTERS key) and search text; kept for this page view only.
@@ -98,13 +97,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ? `
                 <div class="loading">
                     <p class="turn-warning danger">You're not in this game.</p>
-                    <a href="lobby.html" class="btn btn-primary">Your games</a>
+                    <a href="lobby.html" class="btn btn-primary">My games</a>
                 </div>`
                 : `
                 <div class="loading">
                     <p class="turn-warning danger">Couldn't load this game: ${escapeHtml(error.message)}</p>
                     <button class="btn btn-primary" data-reload-page>Try again</button>
-                    <a href="lobby.html" class="btn btn-secondary">Your games</a>
+                    <a href="lobby.html" class="btn btn-secondary">My games</a>
                 </div>`;
             gameContent.querySelector('[data-reload-page]')?.addEventListener('click', () => window.location.reload());
         }
@@ -127,7 +126,7 @@ async function loadGameData(roomId) {
         const roomTitle = document.getElementById('room-title');
         if (roomTitle && room.name) roomTitle.textContent = room.name;
 
-        if (!game) throw new Error('Game not found for this room');
+        if (!game) throw new Error("This game hasn't started yet, or no longer exists.");
 
         currentGame = game;
         lastGameSyncAt = Date.now();
@@ -344,6 +343,8 @@ async function applyGameUpdate(game, options = {}) {
     // Open sheets recalculate from the new state, keeping what was typed.
     Mergers.refresh();
     refreshCorporationSheets();
+    refreshDebtModalIfOpen();
+    refreshHouseModalIfOpen();
 
     // The standings open once, when the game ends. While this player's own action is
     // in flight, performGameAction opens them, after any bankruptcy summary.
@@ -407,7 +408,6 @@ function secondsUntil(isoTime) {
 // Load game log from events table
 async function loadGameLog() {
     try {
-        gameLogNeedsFetch = false;
         const events = await apiFetch(`/games/${currentGame.id}/events`);
         recentGameEvents = orderGameEventsNewestFirst(Array.isArray(events) ? events : []);
         renderGameLog();
@@ -543,6 +543,8 @@ function dismissHotseatInterstitial() {
     // Update in-memory identity without an extra API round-trip
     currentUser = { id: record.userId, email: null, is_anonymous: true };
     currentPlayerData = gameState.players.find(p => p.userId === currentUser.id);
+    const userEmailEl = document.getElementById('user-email');
+    if (userEmailEl) userEmailEl.textContent = currentPlayerData?.name || 'Guest';
 
     // Re-render from the new player's perspective
     renderGameState(gameState);
@@ -604,6 +606,7 @@ async function performGameAction(type, payload = {}) {
 
     gameActionInFlight = true;
     setGameActionUiBusy(true);
+    let busyUiApplied = true;
     const endedBefore = !!currentGame?.game_state?.ended;
 
     try {
@@ -627,6 +630,10 @@ async function performGameAction(type, payload = {}) {
             await refreshCurrentGame();
             result = await post();
         }
+        // Release pre-action button snapshots before re-rendering so updated
+        // disabled states from applyGameUpdate() are never clobbered.
+        setGameActionUiBusy(false);
+        busyUiApplied = false;
         try {
             const events = result.events || [];
             const endedNow = !!result.game?.game_state?.ended && !endedBefore;
@@ -645,6 +652,8 @@ async function performGameAction(type, payload = {}) {
         return result;
     } catch (error) {
         if (error.status === 409) {
+            setGameActionUiBusy(false);
+            busyUiApplied = false;
             await refreshCurrentGame();
             showToast('Someone moved first, so nothing changed. Check the game and try again.', 'error');
             return null;
@@ -657,7 +666,7 @@ async function performGameAction(type, payload = {}) {
         throw error;
     } finally {
         gameActionInFlight = false;
-        setGameActionUiBusy(false);
+        if (busyUiApplied) setGameActionUiBusy(false);
     }
 }
 
@@ -708,8 +717,13 @@ async function refreshCurrentGame() {
     lastGameSyncAt = Date.now();
     currentPlayerData = currentGame.game_state.players.find(p => p.userId === currentUser.id);
     renderGameState(currentGame.game_state);
+    await loadGameLog();
     renderBoardTabIfVisible();
     refreshMarketIfVisible();
+    Mergers.refresh();
+    refreshCorporationSheets();
+    refreshDebtModalIfOpen();
+    refreshHouseModalIfOpen();
 }
 
 function makeActionId() {
@@ -800,7 +814,7 @@ function formatSharePositions(positions, transferred = false) {
     if (!Array.isArray(positions) || positions.length === 0) return '';
     return positions.map(item => {
         const shares = Number(item.shares || 0);
-        const ticker = item.ticker || 'corporation';
+        const ticker = item.ticker || 'company';
         const count = `${ShareDeals.count(shares)} ${ticker} share${shares === 1 ? '' : 's'}`;
         if (transferred && item.to) return `${count} to ${item.to}`;
         return `${count} back to ${ticker}`;
@@ -817,7 +831,10 @@ function openModal(modalId) {
 function closeModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) modal.classList.remove('active');
-    if (modalId === 'rulesModal') RuleProposals.updateVoteBadge();
+    if (modalId === 'rulesModal') {
+        RuleProposals.cancel();
+        RuleProposals.updateVoteBadge();
+    }
     if (modalId === 'liquidationModal' && pendingWinnerStateAfterLiquidation) {
         const winnerState = pendingWinnerStateAfterLiquidation;
         pendingWinnerStateAfterLiquidation = null;
@@ -848,8 +865,6 @@ function showSection(tab, sectionName) {
             populatePlayerDropdowns();
         }
         openMarketOnWaitingOffer();
-    } else if (sectionName === 'log' && gameLogNeedsFetch) {
-        loadGameLog();
     }
 
     updateTabAlerts();
@@ -1033,6 +1048,30 @@ function bindStaticGameControls() {
     document.getElementById('turnAlertsActions')?.addEventListener('click', handleTurnAlertsAction);
     document.getElementById('turnAlertsPrompt')?.addEventListener('click', handleTurnAlertsPromptAction);
     document.getElementById('share-move-device-btn')?.addEventListener('click', shareMoveDeviceLink);
+
+    // Enter key submission across game inputs and modals (respecting disabled state).
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        const target = event.target;
+        if (!target || target.tagName !== 'INPUT') return;
+        let submitBtn = null;
+        if (target.id === 'auctionBidAmount') submitBtn = document.querySelector('#auctionPanel [data-game-action="place-auction-bid"]');
+        else if (target.id === 'paymentAmount') submitBtn = document.getElementById('makePaymentBtn');
+        else if (target.id === 'ipoTicker') submitBtn = document.getElementById('create-ipo-btn');
+        else if (target.id === 'addCashToCorpAmount') submitBtn = document.getElementById('add-cash-to-corp-btn');
+        else if (target.id === 'propertyOfferPriceInput') submitBtn = document.getElementById('send-property-offer-btn');
+        else if (target.id === 'loanAmount' || target.id === 'refinanceAmount') submitBtn = document.getElementById('process-debt-btn');
+        else if (target.id === 'mergerCash' || target.id === 'mergerStake' || target.id === 'mergerTicker') submitBtn = document.getElementById('mergerSendBtn');
+        else if (target.id === 'ruleValueInput') submitBtn = document.querySelector('#ruleProposalForm [data-game-action="rule-review"]');
+        else if (target.id && target.id.startsWith('loan-pay-')) submitBtn = target.closest('.loan-pay')?.querySelector('[data-loan-pay]');
+        else if (target.id && target.id.startsWith('buyShares-')) submitBtn = target.closest('.buy-shares-form')?.querySelector('[data-game-action="buy-shares"]');
+        else if (target.id && target.id.startsWith('dividend-')) submitBtn = target.closest('.buy-shares-form')?.querySelector('[data-game-action="pay-dividend"]');
+        else if (target.classList.contains('offer-counter-input')) submitBtn = document.getElementById(`counter-send-${target.dataset.offerId}`);
+        if (submitBtn && !submitBtn.hidden && !submitBtn.disabled) {
+            event.preventDefault();
+            submitBtn.click();
+        }
+    });
 }
 
 // Render / refresh the Board tab content

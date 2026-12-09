@@ -10,9 +10,11 @@ async function openMoveDeviceModal() {
     const codeEl = document.getElementById('moveDeviceCode');
     const linkEl = document.getElementById('moveDeviceLink');
     const expiryEl = document.getElementById('moveDeviceExpiry');
+    const copyBtn = document.getElementById('share-move-device-btn');
     codeEl.textContent = '…';
     linkEl.value = '';
     expiryEl.textContent = '';
+    if (copyBtn) copyBtn.disabled = true;
     openModal('moveDeviceModal');
     try {
         const { code, expiresAt } = await requestDeviceTransferCode();
@@ -20,6 +22,7 @@ async function openMoveDeviceModal() {
         link.searchParams.set('transfer', code);
         codeEl.textContent = `${code.slice(0, 4)} ${code.slice(4)}`;
         linkEl.value = link.toString();
+        if (copyBtn) copyBtn.disabled = false;
         const minutes = Math.max(1, Math.round((new Date(expiresAt) - Date.now()) / 60000));
         expiryEl.textContent = `Works once, for the next ${minutes} minutes. Anyone with this code can play as you, so only share it with yourself.`;
     } catch (error) {
@@ -41,14 +44,14 @@ function turnAlertSteps(state) {
     switch (state) {
         case 'needs-home-screen':
             return [
-                ['Add the game to your Home Screen', 'Tap Add to Home Screen below and follow the steps.'],
+                ['Add the game to your Home Screen', 'Takes about 10 seconds in Safari.'],
                 ['Open it from your Home Screen', 'Tap the Mortgage Backed icon next to your apps.'],
                 ['Turn on alerts there', 'Tap Turn on alerts, then Allow when your iPhone asks.'],
             ];
         case 'off':
             return [
                 ...(iphone && standalone ? [['On your Home Screen', '', true]] : []),
-                ['Allow notifications', `Your ${device} asks once, after you tap Turn on alerts.`],
+                ['Allow notifications', `Your ${device} asks once.`],
             ];
         case 'denied':
             return iphone && standalone ? [
@@ -78,7 +81,7 @@ function turnAlertCopy(state) {
             };
         case 'on':
             return {
-                hint: "Alerts are on for this device. You'll get one when it's your turn and the game isn't open.",
+                hint: "You'll get a buzz when it's your turn and the game isn't open.",
                 actions: [['test', 'Send a test alert', 'btn-secondary'], ['disable', 'Turn off alerts', 'btn-secondary'], ['close', 'Done', 'btn-secondary']],
             };
         case 'denied':
@@ -125,6 +128,7 @@ async function renderTurnAlerts(statusMessage) {
     actions.innerHTML = '';
     setText('turnAlertsHint', 'Checking this device…');
     setText('turnAlertsNote', '');
+    setText('turnAlertsStatus', '');
     renderTurnAlertSteps([]);
     const state = await TurnNotifications.status().catch(() => 'unavailable');
     const copy = turnAlertCopy(state);
@@ -158,7 +162,8 @@ async function handleTurnAlertsAction(event) {
         closeModal('turnAlertsModal');
         return;
     }
-    button.disabled = true;
+    const actionButtons = [...(document.querySelectorAll('#turnAlertsActions button') || [button])];
+    actionButtons.forEach(btn => { btn.disabled = true; });
     try {
         switch (action) {
             case 'add-to-home-screen':
@@ -228,6 +233,7 @@ async function shareMoveDeviceLink() {
     const link = document.getElementById('moveDeviceLink').value;
     if (!link) return;
     if (await copyText(link)) {
+        flashCopied(document.getElementById('share-move-device-btn'));
         showToast('Link copied');
         return;
     }

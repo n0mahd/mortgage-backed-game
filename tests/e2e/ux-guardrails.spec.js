@@ -13,7 +13,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const PAGES = ['index.html', 'auth.html', 'lobby.html', 'waiting.html', 'game.html', 'hotseat.html', 'home-screen.html', 'design-system.html'];
 const HOSTILE = `Eve" onmouseover="window.__pwned=1" x="<img src=x onerror=window.__pwned=2>`;
 const BANNED = [
-    /\bLLC\b/, /\bNAV\b/, /book value/i, /insolven/i, /governance/i,
+    /\bLLC\b/, /\bNAV\b/, /\bCorps\b/, /\bcorporation\b/i, /book value/i, /insolven/i, /governance/i,
+    /New agent key/i, /Seat link:/i,
     /\w\(s\)/, /\$\d+\.\d{3,}/, /Actor is not/i, /Not the current player/i,
     /\bundefined\b/, /\bNaN\b/, /\[object Object\]/,
 ];
@@ -180,6 +181,36 @@ test.describe('UX and security guardrails', () => {
         await page.keyboard.press('Escape');
         await page.click('#rules-btn');
         expectNoJargon(await page.evaluate(() => document.body.innerText), 'house rules');
+        await page.keyboard.press('Escape');
+
+        // #logSearch is styled as a full-height 16px+ search input (no iOS zoom)
+        await page.click('.nav-tab[data-section="log"]');
+        const searchMetrics = await page.locator('#logSearch').evaluate(el => {
+            const s = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return { height: r.height, fontSize: parseFloat(s.fontSize) };
+        });
+        expect(searchMetrics.height).toBeGreaterThanOrEqual(44);
+        expect(searchMetrics.fontSize).toBeGreaterThanOrEqual(16);
+
+        // Destructive confirmation button uses solid danger fill (.btn-danger.is-confirm)
+        await page.click('.nav-tab[data-section="game"]');
+        await page.click('[data-game-action="host-end"]');
+        const dangerBg = await page.locator('#confirmDialog [data-confirm-ok]').evaluate(el => getComputedStyle(el).backgroundColor);
+        expect(dangerBg).not.toBe('rgba(0, 0, 0, 0)');
+        await page.keyboard.press('Escape');
+
+        // Completed game in My games routes to game.html (not waiting.html)
+        await apiJson(request, 'post', `${BASE_API}/games/${room.id ? (await apiJson(request, 'get', `${BASE_API}/games/by-room/${room.id}`, { headers: { Authorization: `Bearer ${alice.token}` } })).id : ''}/actions`, {
+            headers: { Authorization: `Bearer ${alice.token}` },
+            data: { actionId: `end-guard-${Date.now()}`, type: 'host_end_game', payload: {}, expectedVersion: 0 },
+        });
+        await page.goto(`${BASE}/lobby.html`);
+        const completedCard = page.locator(`.room-card[data-room-id="${room.id}"]`);
+        await expect(completedCard.locator('.room-status')).toHaveText('Completed');
+        await completedCard.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForURL(new RegExp(`game\\.html\\?room=${room.id}`));
         await context.close();
     });
 

@@ -86,9 +86,6 @@
         const changes = gameState.ruleChanges || [];
         return `
             <div class="rule-card">
-                <div class="rule-card-head">
-                    <h4>House rules</h4>
-                </div>
                 <dl class="house-rules">
                     ${RULE_KEYS.map(rule => {
                         const changed = changes.some(change => change.rule === rule);
@@ -110,8 +107,8 @@
         const agreed = activePlayers(gameState).filter(player => proposal.supporterIds.includes(player.userId)).length;
         const actions = waiting
             ? `<div class="trade-offer-actions">
-                    <button class="btn btn-secondary btn-sm" data-game-action="rule-vote" data-approve="false" data-proposal-id="${escapeHtml(proposal.id)}">✕ No</button>
-                    <button class="btn btn-success btn-sm" data-game-action="rule-vote" data-approve="true" data-proposal-id="${escapeHtml(proposal.id)}">✓ Yes</button>
+                    <button class="btn btn-success btn-sm" data-game-action="rule-vote" data-approve="true" data-proposal-id="${escapeHtml(proposal.id)}">Vote yes</button>
+                    <button class="btn btn-secondary btn-sm" data-game-action="rule-vote" data-approve="false" data-proposal-id="${escapeHtml(proposal.id)}">Vote no</button>
                </div>`
             : (mine ? `<div class="trade-offer-actions"><button class="btn btn-secondary btn-sm" data-game-action="rule-withdraw">Withdraw proposal</button></div>` : '');
         const rateNote = proposal.rule === 'loanRate'
@@ -141,6 +138,13 @@
         const current = ruleValue(gameState, draft.rule);
         const lock = lockFor(gameState, draft.rule);
         const unchanged = Number(draft.value) === current;
+        const numValue = Number(draft.value);
+        const valueValid = isValid(draft.rule, draft.value);
+        const atMin = Number.isFinite(numValue) && numValue <= spec.min;
+        const atMax = Number.isFinite(numValue) && numValue >= spec.max;
+        const rangeNote = spec.unit === 'percent'
+            ? `0% to ${spec.max}%, in steps of ${spec.step}%.`
+            : `${formatMoney(spec.min)} to ${formatMoney(spec.max)}, in steps of ${formatMoney(spec.step)}.`;
         return `
             <div class="rule-card" id="ruleProposalForm">
                 <div class="rule-card-head"><h4>Propose a change</h4></div>
@@ -155,16 +159,17 @@
                 <div class="form-group">
                     <label for="ruleValueInput">New ${spec.unit === 'percent' ? 'rate (% per turn)' : 'amount ($)'}</label>
                     <div class="rule-stepper">
-                        <button type="button" class="btn btn-secondary" data-game-action="rule-adjust" data-delta="-1" aria-label="Lower">−</button>
-                        <input type="number" id="ruleValueInput" inputmode="decimal" min="${spec.min}" max="${spec.max}" step="${spec.step}" value="${escapeHtml(String(draft.value))}">
-                        <button type="button" class="btn btn-secondary" data-game-action="rule-adjust" data-delta="1" aria-label="Raise">+</button>
+                        <button type="button" class="btn btn-secondary" data-game-action="rule-adjust" data-delta="-1" aria-label="Lower"${atMin ? ' disabled' : ''}>−</button>
+                        <input type="number" id="ruleValueInput" inputmode="decimal" min="${spec.min}" max="${spec.max}" step="${spec.step}" value="${escapeHtml(String(draft.value))}" aria-invalid="${String(!valueValid)}">
+                        <button type="button" class="btn btn-secondary" data-game-action="rule-adjust" data-delta="1" aria-label="Raise"${atMax ? ' disabled' : ''}>+</button>
                     </div>
-                    <p class="rule-note">${escapeHtml(spec.help)} ${spec.unit === 'percent' ? `0% to ${spec.max}%, in steps of ${spec.step}%.` : `${formatMoney(spec.min)} to ${formatMoney(spec.max)}, in steps of ${formatMoney(spec.step)}.`}</p>
+                    <p class="rule-note" id="ruleValueNote">${escapeHtml(spec.help)} ${rangeNote}</p>
+                    <p class="rule-note is-error" id="ruleValueError" role="alert"${valueValid ? ' hidden' : ''}>Must be ${rangeNote}</p>
                 </div>
                 ${lock ? `<p class="rule-note is-warning">${escapeHtml(lock)}</p>` : ''}
                 <div class="trade-offer-actions">
+                    <button type="button" class="btn btn-success btn-sm" data-game-action="rule-review" ${lock || unchanged || !valueValid ? 'disabled' : ''}>Review</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-game-action="rule-cancel">Cancel</button>
-                    <button type="button" class="btn btn-success btn-sm" data-game-action="rule-review" ${lock || unchanged || !isValid(draft.rule, draft.value) ? 'disabled' : ''}>Review</button>
                 </div>
             </div>`;
     }
@@ -177,10 +182,10 @@
                 <p class="rule-sentence">Change <strong>${escapeHtml(spec.label)}</strong> from <strong>${escapeHtml(formatValue(draft.rule, ruleValue(gameState, draft.rule)))}</strong> to <strong>${escapeHtml(formatValue(draft.rule, draft.value))}</strong>.</p>
                 <p class="rule-tally">Need a unanimous vote</p>
                 ${renderVoters(gameState, [], { youPropose: true })}
-                <p class="rule-note">If nobody has answered by the time it's your turn again, the proposal expires.</p>
+                <p class="rule-note">Expires if not everyone agrees before your next turn.</p>
                 <div class="trade-offer-actions">
-                    <button type="button" class="btn btn-secondary btn-sm" data-game-action="rule-edit">Edit</button>
                     <button type="button" class="btn btn-success btn-sm" data-game-action="rule-send">Send proposal</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-game-action="rule-edit">Edit</button>
                 </div>
             </div>`;
     }
@@ -207,7 +212,7 @@
 
     function canPropose(gameState) {
         const self = gameState.players.find(player => player.userId === me());
-        return !!self && !self.bankrupt && !gameState.ended && !gameState.paused && !(typeof isSpectator !== "undefined" && isSpectator);
+        return !!self && !self.bankrupt && !gameState.ended && !gameState.paused && gameState.auction?.status !== 'open' && !(typeof isSpectator !== "undefined" && isSpectator);
     }
 
     function render() {
@@ -266,6 +271,7 @@
     }
 
     function open() {
+        draft = null;
         global.closeModal?.('corporationModal');
         global.showSheetError?.('rulesModal', '');
         render();
@@ -304,9 +310,19 @@
     function typed(value) {
         if (!draft) return;
         draft.value = value;
-        // Only the Review button depends on the value; leave the input alone.
+        const spec = RULES[draft.rule];
+        const valid = isValid(draft.rule, value);
+        const num = Number(value);
+        const input = document.getElementById('ruleValueInput');
+        if (input) input.setAttribute('aria-invalid', String(!valid));
+        const err = document.getElementById('ruleValueError');
+        if (err) err.hidden = valid;
+        const down = document.querySelector('#ruleProposalForm [data-game-action="rule-adjust"][data-delta="-1"]');
+        const up = document.querySelector('#ruleProposalForm [data-game-action="rule-adjust"][data-delta="1"]');
+        if (down) down.disabled = Number.isFinite(num) && num <= spec.min;
+        if (up) up.disabled = Number.isFinite(num) && num >= spec.max;
         const review = document.querySelector('#ruleProposalForm [data-game-action="rule-review"]');
-        if (review) review.disabled = !!lockFor(state(), draft.rule) || Number(value) === ruleValue(state(), draft.rule) || !isValid(draft.rule, value);
+        if (review) review.disabled = !!lockFor(state(), draft.rule) || Number(value) === ruleValue(state(), draft.rule) || !valid;
     }
 
     function review() {

@@ -100,9 +100,10 @@ function setGuestJoinFormVisible(visible) {
 }
 
 async function joinAsGuest() {
+    const btn = document.getElementById('guest-join-btn');
+    if (btn.disabled) return;
     const playerName = document.getElementById('guest-player-name').value.trim();
     const errorEl = document.getElementById('guest-join-error');
-    const btn = document.getElementById('guest-join-btn');
     let createdAnonymousSession = false;
 
     if (!playerName) {
@@ -112,7 +113,7 @@ async function joinAsGuest() {
 
     errorEl.textContent = '';
     btn.disabled = true;
-    btn.textContent = 'Joining...';
+    btn.textContent = 'Joining…';
 
     try {
         // Someone signed in with email joins as themselves, so the game stays tied to
@@ -151,9 +152,9 @@ async function joinAsGuest() {
         } else {
             console.error('Error joining room:', error);
         }
-        errorEl.textContent = error.message || 'Could not join room. Check your code and try again.';
+        errorEl.textContent = error.message || 'Could not join this game. Check your room code and try again.';
         btn.disabled = false;
-        btn.textContent = 'Join Game';
+        btn.textContent = 'Join game';
     }
 }
 
@@ -166,7 +167,7 @@ async function loadRoomDataById(id) {
         renderRoom(await getRoomById(id));
     } catch (error) {
         console.error('Error loading room:', error);
-        showPageLoadError(`Couldn't load this room: ${error.message}`);
+        showPageLoadError(`Couldn't load this game: ${error.message}`);
     }
 }
 
@@ -271,7 +272,7 @@ function updateRoomStatus(status, playerCount, maxPlayers) {
 
     if (status === 'waiting' && maxPlayers && playerCount >= maxPlayers) {
         statusEl.className = 'room-status room_full';
-        statusEl.textContent = 'Room Full';
+        statusEl.textContent = 'Game full';
     } else {
         statusEl.className = `room-status ${status}`;
         statusEl.textContent = ROOM_STATUS_LABELS[status] || status;
@@ -293,40 +294,44 @@ function updateStartButtonState(playerCount) {
 
 async function copyInviteCode(btn) {
     const code = document.getElementById('invite-code').textContent;
-    const originalText = btn.textContent;
     if (!await copyText(code)) {
         showToast(`Couldn't copy. The code is ${code}.`, 'error');
         return;
     }
-    btn.textContent = 'Copied';
-    btn.classList.add('is-done');
-    setTimeout(() => {
-        btn.textContent = originalText;
-        btn.classList.remove('is-done');
-    }, 2000);
+    flashCopied(btn);
 }
 
 async function sendInviteEmail() {
+    const btn = document.getElementById('send-invite-btn');
+    if (btn?.disabled) return;
     const emailInput = document.getElementById('invite-email');
     const email = emailInput.value.trim();
     const statusEl = document.getElementById('invite-status');
 
-    if (!email || !currentRoom) return;
+    if (!currentRoom) return;
+    if (!email) {
+        statusEl.textContent = 'Enter an email address.';
+        statusEl.classList.remove('is-success');
+        statusEl.classList.add('is-error');
+        emailInput.focus();
+        return;
+    }
 
+    if (btn) btn.disabled = true;
     statusEl.textContent = 'Sending…';
     statusEl.classList.remove('is-success', 'is-error');
 
     try {
         await sendRoomCode({ email, inviteCode: currentRoom.invite_code });
+        statusEl.textContent = `Invite sent to ${email}.`;
+        statusEl.classList.add('is-success');
+        emailInput.value = '';
     } catch (err) {
         statusEl.textContent = err.message || 'Could not send the invite.';
         statusEl.classList.add('is-error');
-        return;
+    } finally {
+        if (btn) btn.disabled = false;
     }
-
-    statusEl.textContent = `Invite sent to ${email}.`;
-    statusEl.classList.add('is-success');
-    emailInput.value = '';
 }
 
 // The host's interest rate per turn for every loan; the server checks the range.
@@ -361,7 +366,7 @@ async function startGameFromLobby() {
 }
 
 async function leaveRoom() {
-    const roomName = currentRoom && currentRoom.name ? currentRoom.name : 'this room';
+    const roomName = currentRoom && currentRoom.name ? currentRoom.name : 'this game';
     const ok = await confirmDialog({ title: `Leave ${roomName}?`, message: 'Your seat opens for someone else.', confirmLabel: 'Leave', danger: true });
     if (!ok) return;
 
@@ -419,6 +424,12 @@ function bindWaitingRoomActions() {
     document.getElementById('copy-invite-code-btn')?.addEventListener('click', event => copyInviteCode(event.currentTarget));
     document.getElementById('start-game-btn')?.addEventListener('click', startGameFromLobby);
     document.getElementById('send-invite-btn')?.addEventListener('click', sendInviteEmail);
+    document.getElementById('invite-email')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            sendInviteEmail();
+        }
+    });
 }
 
 // Native share sheet for the invite link, where the device supports it.

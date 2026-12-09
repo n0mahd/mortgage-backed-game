@@ -208,7 +208,7 @@
 
     function finishRoomRejoin(result) {
         if (Array.isArray(result.tokens)) {
-            if (result.tokens.length === 0) throw new Error('No players found for hotseat resume');
+            if (result.tokens.length === 0) throw new Error("Couldn't restore the saved players on this phone.");
             setHotseatSession(result.tokens, result.room.id);
             saveHotseatResume(result.room, result.tokens);
         } else {

@@ -28,7 +28,7 @@ const {
     splitByShares,
     splitWholeShares,
 } = require('./corporateFinance');
-const { makeEvent, log, roundCents, markResolved, GameRuleError } = require('./util');
+const { makeEvent, log, roundCents, dollars, markResolved, GameRuleError } = require('./util');
 const {
     calculateCorporationNetAssetValue,
     calculateCorporationShareValue,
@@ -172,7 +172,7 @@ function requireMergerTerms(state, acquirer, target, payload) {
     const terms = { cash: roundCents(cash), stakePercent: Math.round(stakePercent * 100) / 100 };
     const available = roundCents(Number(acquirer.cash || 0) + Number(target.cash || 0));
     if (terms.cash > available + 1e-9) {
-        throw new GameRuleError(400, `${acquirer.ticker} and ${target.ticker} have $${available.toFixed(2)} in cash between them, not enough for $${terms.cash.toFixed(2)}`);
+        throw new GameRuleError(400, `${acquirer.ticker} and ${target.ticker} have ${dollars(available)} in cash between them, not enough for ${dollars(terms.cash)}.`);
     }
     if (terms.stakePercent > 0 && mergerNewShares(terms.stakePercent, acquirer.totalShares) === 0) {
         throw new GameRuleError(400, `That stake is less than one ${acquirer.ticker} share`);

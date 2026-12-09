@@ -40,8 +40,8 @@ function listMyRooms(userId) {
 
 // Archiving hides a game from this user's list only; it does not end it.
 function setArchived({ roomId, userId, archived }) {
-    if (!getRoom(roomId)) throw new RoomError(404, 'Room not found');
-    if (!canViewRoom(roomId, userId)) throw new RoomError(403, 'Not a room member');
+    if (!getRoom(roomId)) throw new RoomError(404, 'Game not found.');
+    if (!canViewRoom(roomId, userId)) throw new RoomError(403, "You're not in this game.");
     db.prepare(`
         INSERT INTO room_user_prefs (room_id, user_id, archived_at) VALUES (?, ?, ${archived ? `datetime('now')` : 'NULL'})
         ON CONFLICT (room_id, user_id) DO UPDATE SET archived_at = excluded.archived_at
@@ -52,7 +52,7 @@ function setArchived({ roomId, userId, archived }) {
 // keep a player nobody controls.
 function leaveRoom({ roomId, userId }) {
     const room = getRoom(roomId);
-    if (!room) throw new RoomError(404, 'Room not found');
+    if (!room) throw new RoomError(404, 'Game not found.');
     if (room.status !== 'waiting') throw new RoomError(400, 'You can only leave before the game starts');
     db.prepare(`DELETE FROM room_members WHERE room_id = ? AND user_id = ?`).run(roomId, userId);
     emitToRoom(roomId, 'room:member_change', getRoomWithMembers(roomId));

@@ -191,7 +191,7 @@ describe('corporation rent policy, dividends, and treasury spending', () => {
         expect(corpOf(built).cash).toBe(100);
         const split0 = mbsState({ cash: 500 });
         const split = own(split0, [ILLINOIS, KENTUCKY], corpOf(split0).id, '[MBS]');
-        refused(() => act(split, 'alice', 'buy_houses', { corpId: corpOf(split).id, selections: { [ILLINOIS]: 1 } }), /whole Red group/);
+        refused(() => act(split, 'alice', 'buy_houses', { corpId: corpOf(split).id, selections: { [ILLINOIS]: 1 } }), /whole Red set/);
     });
 });
 
@@ -344,7 +344,7 @@ describe('add_to_corporation and cash buy-in', () => {
         // Built group goes in whole; debt unpledged ok; unpaid bankruptcy claim blocked; off-turn & majority non-chairman ok
         let sBuilt = own(mbs10(), ORANGE, 'alice', 'Alice');
         sBuilt.properties.find(p => p.id === ORANGE[0]).houses = 2;
-        refused(() => add(sBuilt, 'alice', { assetIds: [ORANGE[0]] }), /whole group/);
+        refused(() => add(sBuilt, 'alice', { assetIds: [ORANGE[0]] }), /whole set/);
         sBuilt = add(sBuilt, 'alice', { assetIds: ORANGE, issueShares: true }).state;
         expect(corpOf(sBuilt).totalShares).toBe(16);
         expect(sBuilt.properties.find(p => p.id === ORANGE[0]).houses).toBe(2);

@@ -17,7 +17,7 @@ const { startTurnForMergers } = require('./mergers');
 function endTurn(state, player, events) {
     // After doubles a player who can't pay this turn's rent can't roll again (rollDice), so
     // End Turn is open to them, and declares bankruptcy.
-    if (!player.diceRolled && !claimBlocksRolling(state, player)) throw new GameRuleError(400, 'Roll before ending turn');
+    if (!player.diceRolled && !claimBlocksRolling(state, player)) throw new GameRuleError(400, 'Roll the dice before ending your turn.');
 
     // Rent owed is paid before loans, so autopay (which never takes more than the
     // cash left) can't turn a payable claim into a bankruptcy. A loan coming due can.
@@ -98,7 +98,7 @@ function finishGame(state, reason, events) {
 }
 
 function pauseGame(state, actor, payload, events) {
-    if (state.paused) throw new GameRuleError(400, 'Game is already paused');
+    if (state.paused) throw new GameRuleError(400, 'The game is already paused.');
     const reason = cleanText(payload.reason, 'Host paused the game');
     const pausedAt = new Date().toISOString();
     state.paused = true;
@@ -117,7 +117,7 @@ function pauseGame(state, actor, payload, events) {
 }
 
 function resumeGame(state, actor, events) {
-    if (!state.paused) throw new GameRuleError(400, 'Game is not paused');
+    if (!state.paused) throw new GameRuleError(400, "The game isn't paused.");
     const resumedAt = new Date().toISOString();
     state.pauseHistory.push({
         ...(state.pause || {}),

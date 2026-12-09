@@ -59,13 +59,13 @@ async function handleSignIn(event) {
         return;
     }
 
-    setBusy(button, true, 'Sign In', 'Signing in…');
+    setBusy(button, true, 'Sign in', 'Signing in…');
     try {
         await loginWithPassword(login, password);
         afterSignIn();
     } catch (error) {
         errorEl.textContent = error.message || 'Could not sign in. Please try again.';
-        setBusy(button, false, 'Sign In', 'Signing in…');
+        setBusy(button, false, 'Sign in', 'Signing in…');
     }
 }
 
@@ -91,27 +91,28 @@ async function handleRegister(event) {
         return;
     }
 
-    setBusy(button, true, 'Create Account', 'Creating…');
+    setBusy(button, true, 'Create account', 'Creating…');
     try {
         await registerAccount(username, password);
         afterSignIn();
     } catch (error) {
         errorEl.textContent = error.message || 'Could not create your account. Please try again.';
-        setBusy(button, false, 'Create Account', 'Creating…');
+        setBusy(button, false, 'Create account', 'Creating…');
     }
 }
 
 async function handleSendCode() {
+    const btn = document.getElementById('send-code-btn');
+    if (btn.disabled) return;
     const email = document.getElementById('email-input').value.trim();
     const errorEl = document.getElementById('email-error');
 
     if (!email) {
-        errorEl.textContent = 'Please enter your email address';
+        errorEl.textContent = 'Enter your email address.';
         return;
     }
 
-    const btn = document.getElementById('send-code-btn');
-    setBusy(btn, true, 'Send Code', 'Sending...');
+    setBusy(btn, true, 'Send code', 'Sending…');
     errorEl.textContent = '';
 
     try {
@@ -123,13 +124,16 @@ async function handleSendCode() {
         document.getElementById('sent-to-email').textContent = email;
         showView('code');
     } catch (error) {
-        errorEl.textContent = error.message || 'Failed to send code. Please try again.';
-        setBusy(btn, false, 'Send Code', 'Sending...');
+        errorEl.textContent = error.message || "Couldn't send the code. Check your email and try again.";
         if (!(error.status >= 400 && error.status < 500)) console.error('Send code error:', error);
+    } finally {
+        setBusy(btn, false, 'Send code', 'Sending…');
     }
 }
 
 async function handleVerifyCode() {
+    const btn = document.getElementById('verify-code-btn');
+    if (btn.disabled) return;
     const token = document.getElementById('code-input').value.trim();
     const errorEl = document.getElementById('code-error');
     const email = document.getElementById('sent-to-email').textContent;
@@ -139,8 +143,7 @@ async function handleVerifyCode() {
         return;
     }
 
-    const btn = document.getElementById('verify-code-btn');
-    setBusy(btn, true, 'Verify Code', 'Verifying...');
+    setBusy(btn, true, 'Verify code', 'Verifying…');
     errorEl.textContent = '';
 
     try {
@@ -153,8 +156,8 @@ async function handleVerifyCode() {
         clearHotseatSession();
         afterSignIn();
     } catch (error) {
-        errorEl.textContent = error.message || 'Invalid or expired code. Please try again.';
-        setBusy(btn, false, 'Verify Code', 'Verifying...');
+        errorEl.textContent = error.message || 'That code is wrong or expired. Check it or request a new one.';
+        setBusy(btn, false, 'Verify code', 'Verifying…');
         if (!(error.status >= 400 && error.status < 500)) console.error('Verify code error:', error);
     }
 }
@@ -162,7 +165,7 @@ async function handleVerifyCode() {
 function resetToEmail() {
     document.getElementById('code-input').value = '';
     document.getElementById('code-error').textContent = '';
-    setBusy(document.getElementById('send-code-btn'), false, 'Send Code', 'Sending...');
+    setBusy(document.getElementById('send-code-btn'), false, 'Send code', 'Sending…');
     showView('email');
 }
 
@@ -185,6 +188,8 @@ async function checkAuth() {
         return;
     }
     document.getElementById('register-keeps-games').hidden = false;
+    const registerSubtitle = document.getElementById('register-subtitle');
+    if (registerSubtitle) registerSubtitle.hidden = true;
     document.getElementById('signin-guest-note').hidden = false;
 }
 

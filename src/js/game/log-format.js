@@ -353,13 +353,13 @@ function formatLogEvent(type, data) {
                 ? `${data.payer} paid off a loan (${logMoney(data.amount)})`
                 : `${data.payer} paid ${logMoney(data.amount)} towards a loan`;
         case 'debt_refinanced':
-            return `${data.borrower} refinanced ${logCount(data.refinancedDebtCount, 'loan')} into ${logMoney(data.amount)}${data.termTurns ? ` over ${data.termTurns} turns` : ''} at ${data.interestRate}% per turn and ${Number(data.netProceeds || 0) < 0 ? `paid ${logMoney(-Number(data.netProceeds))} down from cash` : `received ${logMoney(data.netProceeds || 0)} net cash`}`;
+            return `${data.borrower} refinanced ${logCount(data.refinancedDebtCount, 'loan')} into ${logMoney(data.amount)}${data.termTurns ? ` over ${data.termTurns} turns` : ''} at ${data.interestRate}% per turn and ${Number(data.netProceeds || 0) < 0 ? `paid ${logMoney(-Number(data.netProceeds))} down from cash` : `took out ${logMoney(data.netProceeds || 0)} in cash`}`;
         case 'debt_autopay':
             if (typeof data.autopay === 'boolean') return `${data.borrower} turned autopay ${data.autopay ? 'on' : 'off'} for a loan`;
             return `${data.borrower} set autopay to ${LoanMath.autopayLabel(data.autopay).toLowerCase()} for a loan`;
         case 'loan_matured':
             return data.repaid
-                ? `${data.borrower} repaid a loan in full at maturity (${logMoney(data.amount)})`
+                ? `${data.borrower} paid off a loan that came due (${logMoney(data.amount)})`
                 : `${data.borrower} couldn't repay a ${logMoney(data.amount)} loan that came due`;
         case 'interest_accrual':
             return data.paid !== undefined

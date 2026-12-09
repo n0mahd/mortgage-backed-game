@@ -155,7 +155,7 @@ test.describe('Core game and mechanics', () => {
         await expect(liq).toBeVisible({ timeout: 5000 });
         await expect(liq).toContainText('Alice is bankrupt');
         await expect(bpPage.locator('#winnerModal')).toBeHidden();
-        await liq.locator('button', { hasText: 'OK' }).click();
+        await liq.locator('button[data-close-modal="liquidationModal"]', { hasText: 'Got it' }).click();
         await expect(bpPage.locator('#winnerName')).toHaveText('Bob wins');
         await bpPage.locator('#winnerModal [data-close-modal="winnerModal"]').click();
         await expect(bpPage.locator('#gameContent .ticket-title')).toHaveText('Bob won');
@@ -305,7 +305,7 @@ test.describe('Core game and mechanics', () => {
         await aPage.selectOption('#player2Select', bob.user.id);
         const locked = aPage.locator('#player1Assets .asset-locked-group');
         await expect(locked).toHaveCount(1);
-        await expect(locked.locator('.asset-locked-note')).toHaveText(/Brown group has buildings/);
+        await expect(locked.locator('.asset-locked-note')).toHaveText(/Brown set has buildings/);
         await aPage.check('#player1Assets input[value="prop-5"]');
         await aPage.fill('#player2Cash', '150');
         await Promise.all([actionSaved(aPage), aPage.click('#executeTradeBtn')]);

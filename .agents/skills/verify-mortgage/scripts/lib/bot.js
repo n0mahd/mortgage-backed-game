@@ -485,10 +485,18 @@ class Autoplay {
         }
         const dir = this.chance(0.5) ? 1 : -1;
         const steps = 1 + Math.floor(this.rand() * 3);
-        for (let i = 0; i < steps; i++) await pane.locator(`[data-game-action="rule-adjust"][data-delta="${dir}"]`).click();
+        for (let i = 0; i < steps; i++) {
+            const btn = pane.locator(`[data-game-action="rule-adjust"][data-delta="${dir}"]`);
+            if (await btn.isDisabled()) break;
+            await btn.click();
+        }
         // At a limit the value may be back to today's: go the other way.
         if (await review.isDisabled()) {
-            for (let i = 0; i < steps + 1; i++) await pane.locator(`[data-game-action="rule-adjust"][data-delta="${-dir}"]`).click();
+            for (let i = 0; i < steps + 1; i++) {
+                const btn = pane.locator(`[data-game-action="rule-adjust"][data-delta="${-dir}"]`);
+                if (await btn.isDisabled()) break;
+                await btn.click();
+            }
         }
         await this.firstTime('rule-form', [seat], 'rule-propose-form');
         if (await review.isDisabled()) {

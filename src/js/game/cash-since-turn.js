@@ -36,7 +36,7 @@ function describeCashSinceEntry(entry, incoming) {
         case 'payment':
             return { title: incoming ? `Payment from ${other}` : `Payment to ${other}`, detail: note === 'Sent money' ? '' : note };
         case 'debt':
-            return { title: incoming ? `Owed money from ${other}` : `Owed money to ${other}`, detail: note };
+            return { title: incoming ? `Paid debt from ${other}` : `Paid debt to ${other}`, detail: note };
         case 'tax':
             return { title: 'Tax', detail: note };
         case 'jail':
@@ -44,7 +44,7 @@ function describeCashSinceEntry(entry, incoming) {
         case 'houses':
             return { title: 'Houses and hotels', detail: note.replace(/^Built on /, '') };
         case 'merger':
-            return { title: incoming ? `Takeover payout from ${other}` : `Takeover cash to ${other}`, detail: note };
+            return { title: incoming ? `Merger payout from ${other}` : `Merger cash to ${other}`, detail: note };
         case 'property_sale':
             return { title: `Sold to ${other}`, detail: note };
         default:

@@ -157,7 +157,7 @@ test.describe('Live screens and resilience', () => {
         const card = danas.page.locator(`.room-card[data-room-id="${room.id}"]`);
         await expect(card.locator('.room-status')).toHaveText('Waiting');
         const game = await apiJson(request, 'post', `${BASE_API}/games`, { headers: auth(host.token), data: { room_id: room.id } });
-        await expect(card.locator('.room-status')).toHaveText('In Progress', { timeout: 5000 });
+        await expect(card.locator('.room-status')).toHaveText('In progress', { timeout: 5000 });
         await apiJson(request, 'post', `${BASE_API}/games/${game.id}/actions`, {
             headers: auth(host.token),
             data: { actionId: `end-${Date.now()}`, type: 'host_end_game', payload: {}, expectedVersion: game.state_version },

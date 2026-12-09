@@ -130,7 +130,7 @@ describe('loan terms, autopay, and host rate', () => {
         expect(byId(s, 'alice').debts[0]).toMatchObject({ autopay: 'interest_only', nextPayment: 12 });
         s = act(s, 'alice', 'set_debt_autopay', { debtId, autopay: true });
         expect(byId(s, 'alice').debts[0].autopay).toBe('pay_down');
-        refused(() => act(s, 'alice', 'set_debt_autopay', { debtId, autopay: 'sometimes' }), /pay_down/);
+        refused(() => act(s, 'alice', 'set_debt_autopay', { debtId, autopay: 'sometimes' }), /Pay down loan/);
         refused(() => act(s, 'bob', 'set_debt_autopay', { debtId, autopay: 'off' }), /isn't open/);
 
         // Never takes > cash before maturity; rent claim paid before autopay
@@ -208,7 +208,7 @@ describe('loan limits and refinancing', () => {
         expect(paidDown.events.find(e => e.type === 'debt_refinanced').data.netProceeds).toBe(-350);
         expect(byId(act(s, 'alice', 'refinance_debt', { debtIds: [did], amount: 600, termTurns: 5 }), 'alice').cash).toBe(cash0);
         s.players[0].cash = 100;
-        refused(() => act(s, 'alice', 'refinance_debt', { debtIds: [did], amount: 250 }), /takes \$350\.00 in cash/);
+        refused(() => act(s, 'alice', 'refinance_debt', { debtIds: [did], amount: 250 }), /takes \$350 in cash/);
 
         // Corporate limit, countdown on chairman turn, refinance & non-chairman 403
         let cState = act(makeState({ loanRate: 4 }), 'alice', 'create_ipo', { ticker: 'ALC', totalShares: 10, assetIds: [BOARDWALK] });

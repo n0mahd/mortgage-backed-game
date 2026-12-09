@@ -26,7 +26,7 @@ function createIPO(state, player, payload, events) {
     if (assetIds.length === 0) throw new GameRuleError(400, 'Pick at least one property.');
     const assets = assetIds.map(id => {
         const prop = state.properties.find(p => p.id === id);
-        if (!prop || prop.ownerId !== player.userId) throw new GameRuleError(400, 'IPO assets must be owned by founder');
+        if (!prop || prop.ownerId !== player.userId) throw new GameRuleError(400, 'You can only IPO properties you own.');
         return { id: prop.id, name: prop.name, value: prop.price, color: prop.color };
     });
     requireWholeBuiltGroups(state, assetIds, 'the IPO');

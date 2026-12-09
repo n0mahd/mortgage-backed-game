@@ -81,7 +81,7 @@ function getRoomWithMembers(roomId) {
 // The room with its members, if userId is its host; 404 or 403 otherwise.
 function requireRoomHost(roomId, userId) {
     const room = getRoomWithMembers(roomId);
-    if (!room) throw new RoomError(404, 'Room not found');
+    if (!room) throw new RoomError(404, 'Game not found. Check the room code and try again.');
     if (room.host_id !== userId) throw new RoomError(403, 'Only the host can manage players');
     return room;
 }
@@ -99,14 +99,14 @@ function createAnonymousUser() {
 // A spectating host takes no seat: only agents and invited people play, and the
 // host watches and keeps the host controls (see canViewRoom).
 function createRoom({ hostUserId, name, maxPlayers: rawMaxPlayers, playerName, spectate = false }) {
-    if (!name || (!spectate && !playerName)) throw new RoomError(400, 'name and player_name required');
+    if (!name || (!spectate && !playerName)) throw new RoomError(400, 'Enter a game name and your player name.');
 
     const roomId = uuidv4();
     const memberId = uuidv4();
     const inviteCode = generateUniqueInviteCode();
     const maxPlayers = Number(rawMaxPlayers || 4);
     if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 8) {
-        throw new RoomError(400, 'max_players must be between 2 and 8');
+        throw new RoomError(400, 'Players must be between 2 and 8.');
     }
 
     db.prepare(`
@@ -128,13 +128,13 @@ function createRoom({ hostUserId, name, maxPlayers: rawMaxPlayers, playerName, s
 // agentSeatId is set when an agent takes the seat its invite reserved.
 function joinRoom({ roomId, userId, playerName, agentSeatId = null }) {
     const room = getRoomWithMembers(roomId);
-    if (!room) throw new RoomError(404, 'Room not found');
+    if (!room) throw new RoomError(404, 'Game not found. Check the room code and try again.');
 
     const alreadyJoined = room.room_members.some(m => m.user_id === userId);
     if (alreadyJoined) return room;
 
     if (room.room_members.length + pendingAgentSeatCount(room.id, agentSeatId) >= room.max_players) {
-        throw new RoomError(400, 'Room is full');
+        throw new RoomError(400, 'This game is full.');
     }
     if (room.status !== 'waiting') {
         throw new RoomError(400, 'Game has already started');

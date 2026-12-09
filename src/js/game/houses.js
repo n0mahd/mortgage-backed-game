@@ -28,7 +28,7 @@ function openHouseModal(corpId = null) {
     const gameState = currentGame.game_state;
     const builders = houseBuilders(gameState);
     if (!builders.length) {
-        showToast('Own a complete color group before buying houses or hotels.');
+        showToast('Own a complete color set before buying houses or hotels.');
         return;
     }
     const preferred = builders.find(b => b.id === (corpId || '')) || builders[0];
@@ -44,8 +44,11 @@ function openHouseModal(corpId = null) {
     };
 
     function builderProps() {
-        const builder = builders.find(b => b.id === houseBuildForCorpId) || builders[0];
-        return getCompleteGroupProperties(builder.ownerId, gameState);
+        const liveState = currentGame?.game_state;
+        if (!liveState) return [];
+        const liveBuilders = houseBuilders(liveState);
+        const builder = liveBuilders.find(b => b.id === houseBuildForCorpId) || liveBuilders[0];
+        return builder ? getCompleteGroupProperties(builder.ownerId, liveState) : [];
     }
 
     function resetHouseSelections() {
@@ -55,13 +58,39 @@ function openHouseModal(corpId = null) {
     resetHouseSelections();
 
     function renderHouseModal() {
-        const corp = houseBuildForCorpId ? gameState.corporations.find(c => c.id === houseBuildForCorpId) : null;
-        const myPlayer = gameState.players.find(p => p.userId === currentUser.id);
+        const liveState = currentGame?.game_state;
+        if (!liveState) return;
+        const liveBuilders = houseBuilders(liveState);
+        if (!liveBuilders.length) {
+            closeModal('houseModal');
+            return;
+        }
+        if (!liveBuilders.some(b => b.id === houseBuildForCorpId)) {
+            houseBuildForCorpId = liveBuilders[0].id;
+            resetHouseSelections();
+        }
+        const selectEl = document.getElementById('houseBuildFor');
+        const optionsHtml = liveBuilders.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.label)}</option>`).join('');
+        if (selectEl.innerHTML !== optionsHtml) selectEl.innerHTML = optionsHtml;
+        selectEl.value = houseBuildForCorpId;
+        document.getElementById('houseBuildForGroup').hidden = liveBuilders.length < 2;
+
+        const corp = houseBuildForCorpId ? liveState.corporations.find(c => c.id === houseBuildForCorpId) : null;
+        const myPlayer = liveState.players.find(p => p.userId === currentUser.id);
         const cash = corp ? Number(corp.cash || 0) : (myPlayer ? myPlayer.cash : 0);
         const myProps = builderProps();
+        const propIds = new Set(myProps.map(p => p.id));
+        Object.keys(pendingHouseSelections).forEach(id => {
+            if (!propIds.has(id)) delete pendingHouseSelections[id];
+        });
+        myProps.forEach(prop => {
+            const currentHouses = prop.houses || 0;
+            const delta = pendingHouseSelections[prop.id] || 0;
+            pendingHouseSelections[prop.id] = Math.max(0, Math.min(5 - currentHouses, delta));
+        });
         let totalCost = 0;
         Object.entries(pendingHouseSelections).forEach(([id, delta]) => {
-            const prop = gameState.properties.find(p => p.id === id);
+            const prop = liveState.properties.find(p => p.id === id);
             if (prop) totalCost += delta * (HOUSE_COSTS[prop.color] || 0);
         });
         const rowsHtml = myProps.map(prop => {
@@ -78,9 +107,9 @@ function openHouseModal(corpId = null) {
                         <small>${formatMoney(costPer)} each</small>
                     </div>
                     <div class="house-count-control">
-                        <button data-game-action="adjust-house" data-property-id="${escapeHtml(prop.id)}" data-delta="-1" ${delta <= 0 ? 'disabled' : ''}>−</button>
+                        <button type="button" data-game-action="adjust-house" data-property-id="${escapeHtml(prop.id)}" data-delta="-1" aria-label="Remove house on ${escapeHtml(prop.name)}" ${delta <= 0 ? 'disabled' : ''}>−</button>
                         ${renderDevelopmentIcons({ ...prop, houses: newHouses })}
-                        <button data-game-action="adjust-house" data-property-id="${escapeHtml(prop.id)}" data-delta="1" ${isAtHotel ? 'disabled' : ''}>+</button>
+                        <button type="button" data-game-action="adjust-house" data-property-id="${escapeHtml(prop.id)}" data-delta="1" aria-label="Add house on ${escapeHtml(prop.name)}" ${isAtHotel ? 'disabled' : ''}>+</button>
                     </div>
                 </div>`;
         }).join('');
@@ -104,6 +133,11 @@ function openHouseModal(corpId = null) {
     openModal('houseModal');
 }
 
+function refreshHouseModalIfOpen() {
+    if (!document.getElementById('houseModal')?.classList.contains('active')) return;
+    if (houseModalRender) houseModalRender();
+}
+
 function houseModalAdjust(propertyId, delta) {
     const gameState = currentGame?.game_state;
     if (!gameState) return;
@@ -121,7 +155,7 @@ async function confirmHousePurchase() {
 
     const selections = Object.fromEntries(Object.entries(pendingHouseSelections).filter(([, delta]) => delta > 0));
     if (Object.keys(selections).length === 0) {
-        showToast('No houses selected.');
+        showToast('Pick at least one house or hotel to build.');
         return;
     }
     await submitGameAction('buy_houses', houseBuildForCorpId ? { selections, corpId: houseBuildForCorpId } : { selections }, {

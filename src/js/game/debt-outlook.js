@@ -78,7 +78,7 @@ function renderOutlookCard(borrower) {
     else badge = '<span class="badge badge-info">Nothing due</span>';
 
     const rows = [outlookRow('Cash', formatMoney(outlook.cash))];
-    if (outlook.claim) rows.push(outlookRow(`Owed to ${outlook.claim.creditorName || 'a creditor'}`, signedMoney(-outlook.unpaid)));
+    if (outlook.claim) rows.push(outlookRow(`Owed to ${outlook.claim.creditorName || 'someone'}`, signedMoney(-outlook.unpaid)));
     if (outlook.maturing > 0) rows.push(outlookRow('Loan due', signedMoney(-outlook.maturing)));
     const installments = outlook.loanPayments - outlook.maturing;
     if (installments > 0.004) rows.push(outlookRow('Autopay', signedMoney(-installments)));
@@ -88,8 +88,7 @@ function renderOutlookCard(borrower) {
     let advice = '';
     let actions = '';
     if (outlook.failing) {
-        const consequence = corp ? `${escapeHtml(corp.ticker)} goes bust` : 'you go bankrupt';
-        advice = `<p class="outlook-advice">Short ${formatMoney(outlook.shortfall)}: ${consequence} at End Turn. Refinance or borrow ${formatMoney(outlook.shortfall)}.</p>`;
+        advice = `<p class="outlook-advice">${corp ? `${escapeHtml(corp.ticker)} goes bust` : 'You go bankrupt'} at End Turn unless covered.</p>`;
         if (canMakeAnytimeMove()) {
             const key = escapeHtml(borrower.key);
             actions = `<div class="outlook-actions">

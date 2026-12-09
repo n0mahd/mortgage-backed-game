@@ -213,7 +213,7 @@
                 const valueAfter = after * Math.max(0, entry.navAfter) / total;
                 netChange += valueAfter - valueBefore;
                 if (entry.navAfter !== entry.navBefore) {
-                    rows.push({ label: `${entry.corp.ticker} value`, value: `${money(entry.navBefore)} → ${money(entry.navAfter)}` });
+                    rows.push({ label: `${entry.corp.ticker} worth`, value: `${money(entry.navBefore)} → ${money(entry.navAfter)}` });
                 }
                 if (before !== after) {
                     rows.push({
@@ -306,7 +306,7 @@
             ? `You put ${names} into ${corp.ticker} and get ${count(newShares)} new share${newShares === 1 ? '' : 's'}.`
             : `You put ${names} into ${corp.ticker}.`];
         const rows = [
-            { label: `${corp.ticker} value`, value: `${money(navBefore)} → ${money(navAfter)}` },
+            { label: `${corp.ticker} worth`, value: `${money(navBefore)} → ${money(navAfter)}` },
             {
                 label: `Your ${corp.ticker} shares`,
                 value: `${count(mine)} of ${count(total)} → ${count(mine + newShares)} of ${count(total + newShares)} (${percent(mine + newShares, total + newShares)})`,
@@ -420,7 +420,7 @@
         const warnings = [];
         if (newShares > 0) {
             sentences.push(`${corp.ticker} issues ${count(newShares)} new share${newShares === 1 ? '' : 's'} to ${receiverName === 'You' ? 'you' : receiverName}.`);
-            rows.push({ label: `${corp.ticker} value`, value: `${money(nav)} → ${money(navAfter)}` });
+            rows.push({ label: `${corp.ticker} worth`, value: `${money(nav)} → ${money(navAfter)}` });
             if (perShare(perShareBefore) !== perShare(perShareAfter)) rows.push({ label: 'Value per share', value: `${perShare(perShareBefore)} → ${perShare(perShareAfter)}` });
             rows.push({
                 label: receiverName === 'You' ? `Your ${corp.ticker} shares` : `${receiverName}'s ${corp.ticker} shares`,

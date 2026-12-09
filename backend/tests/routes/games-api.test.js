@@ -117,7 +117,7 @@ describe('Games HTTP API', () => {
 
         // Unrolled end_turn 400
         const unrolled = await request(app).post(`/api/games/${gameId}/actions`).set(auth(user2.token)).send(actPayload('end_turn', {}, 1)).expect(400);
-        expect(unrolled.body.error).toBe('Roll before ending turn');
+        expect(unrolled.body.error).toBe('Roll the dice before ending your turn.');
     });
 
     test('host pause/resume blocks normal actions and rejects non-hosts', async () => {

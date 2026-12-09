@@ -52,7 +52,7 @@ function createRateLimiter(options = {}) {
         if (!result.allowed) {
             res.set('Retry-After', String(result.retryAfterSeconds));
             return res.status(429).json({
-                error: 'Too many requests',
+                error: 'Too many tries. Wait a minute and try again.',
                 retryAfterSeconds: result.retryAfterSeconds,
             });
         }

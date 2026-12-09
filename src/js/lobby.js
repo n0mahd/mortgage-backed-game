@@ -8,7 +8,7 @@
 
 const ROOM_STATUS_LABELS = {
     waiting: 'Waiting',
-    in_progress: 'In Progress',
+    in_progress: 'In progress',
     completed: 'Completed'
 };
 const LOBBY_USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,24}$/;
@@ -153,7 +153,8 @@ async function loadHostOffers() {
 async function answerHostOffer(offerId, accept, button) {
     const errorEl = document.getElementById('host-offers-error');
     errorEl.textContent = '';
-    button.disabled = true;
+    const offerButtons = [...(button.closest('.host-offer')?.querySelectorAll('button') || [button])];
+    offerButtons.forEach(btn => { btn.disabled = true; });
     try {
         if (accept) {
             await acceptHostOffer(offerId);
@@ -167,7 +168,7 @@ async function answerHostOffer(offerId, accept, button) {
             window.location.href = 'auth.html?mode=register&next=lobby.html&reason=host_offer';
             return;
         }
-        button.disabled = false;
+        offerButtons.forEach(btn => { btn.disabled = false; });
         errorEl.textContent = error.message || 'Could not answer the offer. Please try again.';
     }
 }
@@ -272,7 +273,7 @@ function renderRoomCard(room) {
     const id = escapeHtml(room.id);
     const canManage = room.is_host && room.status !== 'completed';
     return `
-        <div class="room-card" data-room-id="${id}">
+        <div class="room-card" data-room-id="${id}" tabindex="0" role="link">
             <div class="room-card-header">
                 <div class="room-name">${escapeHtml(room.name)}</div>
                 <div class="room-status ${roomStatusClass(room.status)}">${escapeHtml(formatStatus(room.status))}</div>
@@ -283,7 +284,7 @@ function renderRoomCard(room) {
                 ${room.is_host ? '<span class="badge">Host</span>' : ''}
             </div>
             <div class="room-card-actions">
-                ${canManage ? `<button class="btn btn-secondary btn-sm" data-room-manage="${id}">Manage</button>` : ''}
+                ${canManage ? `<button class="btn btn-secondary btn-sm" data-room-manage="${id}">Manage players</button>` : ''}
                 ${room.archived
                     ? `<button class="btn btn-secondary btn-sm" data-room-unarchive="${id}">Unarchive</button>`
                     : `<button class="btn btn-secondary btn-sm" data-room-archive="${id}">Archive</button>`}
@@ -335,10 +336,20 @@ function onRoomListClick(event) {
     if (card) openLobbyRoom(card.dataset.roomId);
 }
 
+function onRoomListKeydown(event) {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target.closest('button, a, input, select, textarea')) return;
+    const card = event.target.closest('.room-card[data-room-id]');
+    if (!card) return;
+    event.preventDefault();
+    openLobbyRoom(card.dataset.roomId);
+}
+
 // ── Create a game ───────────────────────────────────────────────
 
 function showCreateRoomModal() {
     document.getElementById('createRoomModal').classList.add('active');
+    document.getElementById('room-name')?.focus({ preventScroll: true });
 }
 
 function closeModal(modalId) {
@@ -366,6 +377,8 @@ function syncSpectateField() {
 }
 
 async function createRoom() {
+    const button = document.getElementById('create-room-btn');
+    if (button.disabled) return;
     const roomName = document.getElementById('room-name').value.trim();
     const maxPlayers = Number(document.getElementById('max-players').value);
     const spectate = document.getElementById('host-spectate').checked;
@@ -383,7 +396,6 @@ async function createRoom() {
         return;
     }
 
-    const button = document.getElementById('create-room-btn');
     button.disabled = true;
     try {
         const room = await createNewRoom(roomName, maxPlayers, playerName, { spectate });
@@ -428,6 +440,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('active-rooms-list')?.addEventListener('click', onRoomListClick);
     document.getElementById('archived-rooms-list')?.addEventListener('click', onRoomListClick);
+    document.getElementById('active-rooms-list')?.addEventListener('keydown', onRoomListKeydown);
+    document.getElementById('archived-rooms-list')?.addEventListener('keydown', onRoomListKeydown);
     document.getElementById('host-offers-list')?.addEventListener('click', (event) => {
         const accept = event.target.closest('[data-host-offer-accept]');
         if (accept) return answerHostOffer(accept.dataset.hostOfferAccept, true, accept);

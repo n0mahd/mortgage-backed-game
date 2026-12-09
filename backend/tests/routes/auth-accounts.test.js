@@ -120,7 +120,7 @@ describe('username/password accounts', () => {
         expect(login.body.user.id).toBe(reg.body.user.id);
 
         const taken = await request(app).post('/api/auth/register').send({ username: 'ALICE_1', password: 'password456' }).expect(409);
-        expect(taken.body.error).toBe('Username taken');
+        expect(taken.body.error).toBe('That username is already taken. Pick another.');
 
         // Signed-in non-guest cannot re-register; invalid inputs 400
         await request(app).post('/api/auth/register').set(auth(reg.body.token)).send({ username: 'dave', password: 'password123' }).expect(400);
@@ -146,8 +146,8 @@ describe('username/password accounts', () => {
         createAccountFixture(db, 'erin');
         const wrong = await request(app).post('/api/auth/login').send({ login: 'erin', password: 'nope-nope' }).expect(401);
         const unknown = await request(app).post('/api/auth/login').send({ login: 'nobody', password: 'password123' }).expect(401);
-        expect(wrong.body.error).toBe('Wrong username or password');
-        expect(unknown.body.error).toBe('Wrong username or password');
+        expect(wrong.body.error).toBe('Wrong username or password. Check both and try again.');
+        expect(unknown.body.error).toBe('Wrong username or password. Check both and try again.');
 
         // Email account with & without password
         const noPw = createUserFixture(db, { email: 'gina@example.com' });

@@ -1131,6 +1131,13 @@ class Explore {
             await bot.marketTab(seat, 'payment');
             await seat.page.locator('#paymentToPlayer').selectOption({ value: bot.pick(others).userId });
             await seat.page.locator('#paymentAmount').fill(String(cash + 500));
+            // The form disables Send cash for amounts over your balance; that is the refusal.
+            if (!(await seat.page.locator('#makePaymentBtn').isEnabled())) {
+                this.ctx.log(`    ${seat.name}: probe: pay more than my cash, blocked by the form`);
+                this.ctx.markUi('refuse.pay-over-cash');
+                await seat.page.locator('#paymentAmount').fill('');
+                return;
+            }
             await bot.act(seat, 'probe: pay more than my cash', () => seat.page.locator('#makePaymentBtn').click(), { allowRejection: true, allowNoChange: true });
         } else if (probe === 'trade') {
             await bot.marketTab(seat, 'trade');

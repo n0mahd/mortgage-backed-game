@@ -42,7 +42,7 @@ const {
 function getTradeTerms(state, payload) {
     const player1 = state.players.find(p => p.userId === payload.player1Id);
     const player2 = state.players.find(p => p.userId === payload.player2Id);
-    if (!player1 || !player2 || player1.userId === player2.userId) throw new GameRuleError(400, 'Invalid trade players');
+    if (!player1 || !player2 || player1.userId === player2.userId) throw new GameRuleError(400, 'Pick two different players to trade.');
     const player1Cash = nonNegativeNumber(payload.player1Cash || 0, 'player1Cash');
     const player2Cash = nonNegativeNumber(payload.player2Cash || 0, 'player2Cash');
     const player1AssetIds = uniqueIds(payload.player1AssetIds || []);
@@ -57,7 +57,7 @@ function getTradeTerms(state, payload) {
     const player2NewShares = optionalNewShares(payload.player2NewShares, 'player2NewShares');
     if (player1Cash <= 0 && player2Cash <= 0 && player1AssetIds.length === 0 && player2AssetIds.length === 0
         && player1Shares.length === 0 && player2Shares.length === 0 && player1NewShares === 0 && player2NewShares === 0) {
-        throw new GameRuleError(400, 'Trade must include cash, property or shares');
+        throw new GameRuleError(400, 'Add cash, a property, shares, or a Jail card to trade.');
     }
     return {
         player1, player2, player1Cash, player2Cash, player1AssetIds, player2AssetIds, player1Shares, player2Shares,
@@ -566,7 +566,7 @@ function manualPayment(state, actor, payload, events) {
     const from = state.players.find(p => p.userId === payload.fromPlayerId);
     const to = state.players.find(p => p.userId === payload.toPlayerId);
     const amount = positiveNumber(payload.amount, 'amount');
-    if (!from || !to || from.userId === to.userId) throw new GameRuleError(400, 'Invalid payment players');
+    if (!from || !to || from.userId === to.userId) throw new GameRuleError(400, 'Pick another player to send cash to.');
     if (from.userId !== actor.userId) throw new GameRuleError(403, 'You can only send your own cash.');
     if (from.cash < amount) throw notEnoughCash(from.cash, amount);
     from.cash -= amount;

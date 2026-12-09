@@ -18,7 +18,7 @@ const SCRYPT = { N: 16384, r: 8, p: 1, keyLength: 32 };
 const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 200;
 const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,24}$/;
-const LOGIN_FAILED = 'Wrong username or password';
+const LOGIN_FAILED = 'Wrong username or password. Check both and try again.';
 
 function scrypt(password, salt, { N, r, p, keyLength }) {
     return new Promise((resolve, reject) => {
@@ -54,7 +54,7 @@ function dummyHash() {
 function cleanUsername(raw) {
     const username = typeof raw === 'string' ? raw.trim() : '';
     if (!USERNAME_PATTERN.test(username)) {
-        throw new RoomError(400, 'Usernames are 3 to 24 letters, digits, _ . or -');
+        throw new RoomError(400, 'Usernames are 3 to 24 letters, numbers, dots, dashes or underscores.');
     }
     return username;
 }
@@ -67,7 +67,7 @@ function checkPassword(password) {
 
 function requireFreeUsername(username, userId = null) {
     const owner = db.prepare(`SELECT id FROM users WHERE username_key = ?`).get(username.toLowerCase());
-    if (owner && owner.id !== userId) throw new RoomError(409, 'Username taken');
+    if (owner && owner.id !== userId) throw new RoomError(409, 'That username is already taken. Pick another.');
 }
 
 function getUserRow(userId) {
@@ -103,7 +103,7 @@ function saveCredentials(userId, username, passwordHash) {
             WHERE id = ?
         `).run(username, username.toLowerCase(), passwordHash, userId);
     } catch (err) {
-        if (/UNIQUE/i.test(err.message || '')) throw new RoomError(409, 'Username taken');
+        if (/UNIQUE/i.test(err.message || '')) throw new RoomError(409, 'That username is already taken. Pick another.');
         throw err;
     }
 }
@@ -155,7 +155,7 @@ async function login({ login: rawLogin, password }) {
 // password is required once the user has one.
 async function setPassword({ userId, username: rawUsername, password, currentPassword }) {
     const row = getUserRow(userId);
-    if (!row) throw new RoomError(404, 'User not found');
+    if (!row) throw new RoomError(404, 'Account not found. Sign in again.');
     checkPassword(password);
 
     const username = rawUsername !== undefined && rawUsername !== null && rawUsername !== ''
@@ -166,7 +166,7 @@ async function setPassword({ userId, username: rawUsername, password, currentPas
 
     if (row.password_hash) {
         const ok = typeof currentPassword === 'string' && await verifyPassword(currentPassword, row.password_hash);
-        if (!ok) throw new RoomError(400, 'Current password is wrong');
+        if (!ok) throw new RoomError(400, 'Your current password is wrong. Nothing changed.');
     }
 
     const passwordHash = await hashPassword(password);

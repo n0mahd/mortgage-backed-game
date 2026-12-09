@@ -371,7 +371,6 @@
                 <span><strong>${esc(title)}</strong></span>
             </label>`;
         container.innerHTML = `
-            <p class="modal-hint">Everyone's ${esc(target.ticker)} shares turn into ${esc(acquirer.ticker)} shares and cash, and ${esc(target.ticker)} closes. ${esc(target.ticker)}'s owners vote on it.</p>
             <div id="mergerBefore"></div>
             <h4>Your offer to ${esc(target.ticker)}'s owners</h4>
             <div class="form-group">
@@ -642,7 +641,7 @@
                 ${owners(afterOwners(q, acquirer), q.totalSharesAfter, acquirer.treasuryShares)}
                 ${isTargetChair ? `<p class="share-deal-warning">${esc(target.ticker)} closes and you stop being its chairman.</p>` : ''}
                 <h4>Votes</h4>
-                <p class="corp-hint">${esc(votes || 'Nobody votes.')}. It goes through the moment yes votes reach ${count(t.neededShares)}.${esc(excluded)}</p>
+                <p class="corp-hint">${votes ? `${esc(votes)}. ` : ''}Goes through at ${count(t.neededShares)} yes shares.${esc(excluded)}</p>
                 ${flowToggle(flowKey, openFlows.has(flowKey))}
                 ${openFlows.has(flowKey) ? flowChart(q, acquirer, target, mergedTicker) : ''}
                 ${actions ? `<div class="trade-offer-actions">${actions}</div>` : ''}

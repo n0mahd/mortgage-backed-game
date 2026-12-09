@@ -1,7 +1,7 @@
 // Number boxes change only when you type in them. Scrolling with a mouse
 // wheel or trackpad over a focused box scrolls the page instead of nudging
 // the value, and the arrow keys don't step it either. The spin buttons are
-// hidden in style.css.
+// hidden in base.css.
 (function () {
     'use strict';
 

@@ -30,10 +30,10 @@ function makeToken(userId) {
 function requireAuth(req, res, next) {
     const header = req.headers.authorization;
     if (!header || !header.startsWith('Bearer ')) {
-        return res.status(401).json({ error: 'Unauthorized' });
+        return res.status(401).json({ error: 'Sign in to continue.' });
     }
     const result = readToken(header.slice(7));
-    if (!result) return res.status(401).json({ error: 'Invalid token' });
+    if (!result) return res.status(401).json({ error: 'Your sign-in expired. Sign in again.' });
     if (result.stale) res.set(REFRESHED_TOKEN_HEADER, makeToken(result.userId));
     req.userId = result.userId;
     next();

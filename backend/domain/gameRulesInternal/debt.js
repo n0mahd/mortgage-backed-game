@@ -57,7 +57,7 @@ function requireBorrowingCapacity(state, borrower, amount, exceptDebts) {
     }
 }
 
-const AUTOPAY_CHOICE_ERROR = "Choose autopay 'pay_down', 'interest_only' or 'off'.";
+const AUTOPAY_CHOICE_ERROR = 'Choose an autopay option: Pay down loan, Interest only, or Off.';
 const AUTOPAY_LABELS = { pay_down: 'pay down loan', interest_only: 'interest only', off: 'off' };
 
 // The borrower picks the term (5 to 30 turns, in steps of 5) and the autopay mode; the rate is
@@ -140,8 +140,8 @@ function refinanceDebt(state, player, payload, events) {
     if (netProceeds > 0) {
         requireBorrowingCapacity(state, account, amount, new Set(selectedDebts));
     } else if (Number(account.cash || 0) < -netProceeds) {
-        const has = `${borrower.corp ? `${borrower.name} has` : 'you have'} $${Number(account.cash || 0).toFixed(2)}`;
-        throw new GameRuleError(400, `Paying the loans down to $${amount.toFixed(2)} takes $${(-netProceeds).toFixed(2)} in cash; ${has}.`);
+        const has = `${borrower.corp ? `${borrower.name} has` : 'you have'} ${dollars(Number(account.cash || 0))}`;
+        throw new GameRuleError(400, `Paying the loans down to ${dollars(amount)} takes ${dollars(-netProceeds)} in cash; ${has}.`);
     }
 
     const refinancedFrom = selectedDebts.map(debt => ({

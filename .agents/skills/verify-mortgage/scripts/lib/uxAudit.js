@@ -13,6 +13,10 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const COPY_RULES = [
     { id: 'jargon-llc', label: 'Internal term "LLC"', re: /\bLLC\b/ },
     { id: 'jargon-nav', label: 'Internal term "NAV"', re: /\bNAV\b/ },
+    { id: 'jargon-corps', label: 'Internal term "Corps"', re: /\bCorps\b/ },
+    { id: 'jargon-corporation', label: 'Engine word "corporation"', re: /\bcorporation\b/i },
+    { id: 'jargon-new-key', label: 'Internal jargon "New agent key"', re: /\bNew agent key\b/i },
+    { id: 'jargon-seat-link', label: 'Internal jargon "Seat link:"', re: /\bSeat link:/i },
     { id: 'jargon-book-value', label: 'Accounting term "book value"', re: /\bbook value\b/i },
     { id: 'jargon-governance', label: 'Internal term "governance"', re: /\bgovernance\b/i },
     { id: 'jargon-insolvency', label: 'Internal term "insolvent/insolvency"', re: /\binsolven(?:t|cy)\b/i },

@@ -17,6 +17,12 @@ document.addEventListener('DOMContentLoaded', () => {
         showForgotCode();
     });
     document.getElementById('send-forgot-code-btn')?.addEventListener('click', sendForgotCode);
+    document.getElementById('forgot-email')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            sendForgotCode();
+        }
+    });
 
     document.getElementById('transfer-code-btn')?.addEventListener('click', () => continueWithTransferCode());
     document.getElementById('transfer-code')?.addEventListener('keypress', (e) => {
@@ -45,6 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function continueWithTransferCode() {
     const input = document.getElementById('transfer-code');
     const button = document.getElementById('transfer-code-btn');
+    if (button.disabled) return;
     const errorEl = document.getElementById('transfer-error');
     errorEl.style.display = 'none';
     button.disabled = true;
@@ -86,6 +93,8 @@ function showForgotCode() {
 }
 
 async function sendForgotCode() {
+    const button = document.getElementById('send-forgot-code-btn');
+    if (button?.disabled) return;
     const email = document.getElementById('forgot-email').value.trim();
     const successEl = document.getElementById('forgot-success');
     const errorEl = document.getElementById('forgot-error');
@@ -98,11 +107,14 @@ async function sendForgotCode() {
         return;
     }
 
+    if (button) button.disabled = true;
     try {
         await sendRoomCode({ action: 'forgot_code', email });
         successEl.style.display = 'block';
     } catch (err) {
         errorEl.textContent = err.message || 'Could not send room codes. Please try again.';
         errorEl.style.display = 'block';
+    } finally {
+        if (button) button.disabled = false;
     }
 }

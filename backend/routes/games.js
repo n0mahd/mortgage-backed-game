@@ -39,7 +39,7 @@ const gameActionRateLimit = createRateLimiter({
 function requireMember(req, res, next) {
     const game = getGame(req.params.id);
     if (!game) return res.status(404).json({ error: 'Game not found' });
-    if (!canViewRoom(game.room_id, req.userId)) return res.status(403).json({ error: 'Not a room member' });
+    if (!canViewRoom(game.room_id, req.userId)) return res.status(403).json({ error: "You're not in this game." });
     req.game = game;
     next();
 }
@@ -59,7 +59,7 @@ router.post('/', requireAuth, (req, res) => {
 router.get('/by-room/:roomId', requireAuth, (req, res) => {
     const game = getGameByRoom(req.params.roomId);
     if (!game) return res.status(404).json({ error: 'Game not found' });
-    if (!canViewRoom(game.room_id, req.userId)) return res.status(403).json({ error: 'Not a room member' });
+    if (!canViewRoom(game.room_id, req.userId)) return res.status(403).json({ error: "You're not in this game." });
     res.json(projectGameForClient(parseGame(game)));
 });
 

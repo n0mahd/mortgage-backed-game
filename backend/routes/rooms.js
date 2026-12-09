@@ -58,7 +58,7 @@ router.post('/', requireAuth, roomCreateRateLimit, (req, res) => {
 // whole_room_rejoin (true for a same-device game)
 router.get('/by-code/:code', (req, res) => {
     const room = getRoomByInviteCode(req.params.code);
-    if (!room) return res.status(404).json({ error: 'Room not found' });
+    if (!room) return res.status(404).json({ error: 'Game not found. Check the room code and try again.' });
     const withMembers = getRoomWithMembers(room.id);
     // Whether "Everyone on this phone" can ask for every seat (a hotseat game).
     res.json({ ...withMembers, whole_room_rejoin: isWholeRoomRejoinable(withMembers.room_members) });
@@ -101,8 +101,8 @@ router.get('/mine', requireAuth, (req, res) => {
 // GET /api/rooms/:id
 router.get('/:id', requireAuth, (req, res) => {
     const room = getRoomWithMembers(req.params.id);
-    if (!room) return res.status(404).json({ error: 'Room not found' });
-    if (!canViewRoom(room.id, req.userId)) return res.status(403).json({ error: 'Not a room member' });
+    if (!room) return res.status(404).json({ error: 'Game not found.' });
+    if (!canViewRoom(room.id, req.userId)) return res.status(403).json({ error: "You're not in this game." });
     res.json(room);
 });
 
@@ -212,9 +212,9 @@ router.delete('/:id/host-transfer', requireAuth, (req, res) => {
 router.patch('/:id/status', requireAuth, (req, res) => {
     const { status } = req.body;
     const room = getRoomWithMembers(req.params.id);
-    if (!room) return res.status(404).json({ error: 'Room not found' });
-    if (room.host_id !== req.userId) return res.status(403).json({ error: 'Not the host' });
-    if (!VALID_ROOM_STATUSES.has(status)) return res.status(400).json({ error: 'Invalid room status' });
+    if (!room) return res.status(404).json({ error: 'Game not found.' });
+    if (room.host_id !== req.userId) return res.status(403).json({ error: 'Only the host can do that.' });
+    if (!VALID_ROOM_STATUSES.has(status)) return res.status(400).json({ error: "That game status isn't valid." });
 
     db.prepare(`UPDATE rooms SET status = ? WHERE id = ?`).run(status, req.params.id);
     const updatedRoom = { ...room, status };

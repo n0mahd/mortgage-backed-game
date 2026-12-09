@@ -107,7 +107,7 @@ app.use((err, _req, res, _next) => {
     const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 500 ? err.status : 500;
     if (status === 500) console.error('Unhandled request error:', err.message);
     if (res.headersSent) return;
-    const body = { error: status === 500 ? 'Internal server error' : err.message };
+    const body = { error: status === 500 ? 'Something went wrong on our end. Nothing changed; try again in a moment.' : err.message };
     if (status === 409 && err.stateVersion !== undefined) body.state_version = err.stateVersion;
     if (status < 500 && typeof err.errorCode === 'string') body.code = err.errorCode;
     res.status(status).json(body);
@@ -122,7 +122,7 @@ io.use((socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
     if (!token) return next(); // connects, but join_room refuses it
     const result = readToken(token);
-    if (!result) return next(new Error('Invalid token'));
+    if (!result) return next(new Error('Your sign-in expired. Sign in again.'));
     socket.userId = result.userId;
     socket.staleToken = result.stale;
     next();
@@ -136,11 +136,11 @@ io.on('connection', (socket) => {
     socket.on('join_room', (roomId, ack) => {
         const reply = typeof ack === 'function' ? ack : () => {};
         if (!socket.userId) {
-            reply({ ok: false, error: 'Not authenticated' });
+            reply({ ok: false, error: 'Sign in to continue.' });
             return;
         }
         if (!canViewRoom(roomId, socket.userId)) {
-            reply({ ok: false, error: 'Not a room member' });
+            reply({ ok: false, error: "You're not in this game." });
             return;
         }
         socket.join(`room:${roomId}`);

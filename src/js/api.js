@@ -93,8 +93,8 @@ async function apiFetch(path, options = {}) {
         // such as Cloudflare's HTML page when the tunnel is down, gets a
         // plain message instead of its raw body.
         let message = res.status >= 500
-            ? `The game server is having trouble right now (HTTP ${res.status}). Try again in a moment.`
-            : `Request failed (HTTP ${res.status}).`;
+            ? 'The game server is having trouble right now. Nothing changed; try again in a moment.'
+            : "That didn't go through. Nothing changed; try again.";
         let code = null;
         try {
             const parsed = JSON.parse(text);
@@ -341,7 +341,7 @@ function navigateToWaitingRoom(roomId) {
 }
 
 function navigateToRoom(room) {
-    if (room.status === 'in_progress') navigateToGameRoom(room.id);
+    if (room.status === 'in_progress' || room.status === 'completed') navigateToGameRoom(room.id);
     else navigateToWaitingRoom(room.id);
 }
 

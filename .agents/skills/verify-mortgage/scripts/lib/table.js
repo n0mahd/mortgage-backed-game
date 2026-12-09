@@ -143,7 +143,7 @@ async function readOtp(ctx, seat, since) {
 async function signInByEmail(ctx, seat) {
     const { page } = seat;
     await page.goto(ctx.webUrl + '/');
-    await page.getByRole('link', { name: 'Create New Game' }).first().click();
+    await page.getByRole('link', { name: 'Create new game' }).first().click();
     await page.waitForURL(/auth\.html/);
     // Sign-in opens on username + password; the emailed code is one link away.
     const emailInput = page.locator('#email-input');

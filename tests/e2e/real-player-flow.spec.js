@@ -432,7 +432,7 @@ async function proposeChairmanVote(page, ticker, candidateName) {
     await openTab(page, 'Game');
     const card = await openCorporationDetail(page, ticker, 'owners');
     await selectByVisibleText(card.locator('select[id^="chairmanVoteCandidate-"]'), candidateName);
-    await clickAndWaitForGameVersion(page, card.getByRole('button', { name: /propose/i }));
+    await clickAndWaitForGameVersion(page, card.getByRole('button', { name: /start vote/i }));
     await expect(card).toContainText(candidateName, { timeout: 10000 });
     await expect(card).toContainText(/37\.5% backing/i, { timeout: 10000 });
     await page.locator('#corporationModal').getByRole('button', { name: /close/i }).click();

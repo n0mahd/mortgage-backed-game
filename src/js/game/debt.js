@@ -34,6 +34,43 @@ function openDebtModal() {
     openModal('debtModal');
 }
 
+// Live refresh while the Debt sheet stays open: updates balances, borrowing
+// room and previews without wiping typed amounts or switching tabs unless the
+// current tab became disabled (e.g., an auction opened).
+function refreshDebtModalIfOpen() {
+    if (!document.getElementById('debtModal')?.classList.contains('active') || !currentGame) return;
+    const canAct = canMakeAnytimeMove();
+    const select = document.getElementById('debtAction');
+    select.querySelectorAll('option[value="issue"], option[value="refinance"]').forEach(option => {
+        option.disabled = !canAct;
+    });
+    if (!canAct && (select.value === 'issue' || select.value === 'refinance')) {
+        select.value = 'loans';
+    }
+    document.getElementById('loanRatesHint').textContent = `${LoanMath.loanRate(currentGame.game_state)}% / turn`;
+    const issuerEl = document.getElementById('debtIssuer');
+    const prevIssuer = issuerEl.value;
+    issuerEl.innerHTML = debtIssuerOptionsHtml();
+    if ([...issuerEl.options].some(o => o.value === prevIssuer)) issuerEl.value = prevIssuer;
+    document.getElementById('debtIssuerGroup').hidden = debtBorrowers().length < 2;
+    const holdNote = anytimeMoveHoldNote();
+    document.querySelectorAll('#debtModal [data-debt-tab]').forEach(tab => {
+        const disabled = !!select.querySelector(`option[value="${tab.dataset.debtTab}"]`)?.disabled;
+        tab.disabled = disabled;
+        tab.title = disabled ? holdNote : '';
+    });
+    renderLoanList();
+    if (select.value === 'issue') {
+        renderLoanTerms('loan');
+        renderBorrowingLimit();
+    } else if (select.value === 'refinance') {
+        renderLoanTerms('refinance');
+        updateRefinanceSummary();
+    } else {
+        toggleDebtForm();
+    }
+}
+
 // Loans you can manage: your own, then those of corporations you run.
 function getManagedLoans() {
     const own = getPersonalDebts().map(debt => ({ debt, corp: null }));
@@ -111,7 +148,7 @@ function renderLoanRow(debt, corp, isMyTurn, canAct) {
                     <button type="button" class="btn btn-secondary btn-sm" data-loan-pay ${ids}${payDisabled}>Pay</button>
                 </div>
                 <div class="loan-row-actions">
-                    <button type="button" class="btn btn-success btn-sm" data-loan-payoff ${ids}${payDisabled || (cash < status.balance ? ' disabled' : '')}>Pay off ${formatMoney(status.balance)}</button>
+                    <button type="button" class="btn btn-success btn-sm" data-loan-payoff ${ids}${payDisabled || (cash < status.balance ? ' disabled' : '')}${!canAct ? ` title="${escapeHtml(anytimeMoveHoldNote())}"` : (cash < status.balance ? ` title="Not enough cash (${escapeHtml(formatMoney(cash))} available)"` : '')}>Pay off ${formatMoney(status.balance)}</button>
                     <button type="button" class="btn ${status.dueInFull ? 'btn-primary' : 'btn-secondary'} btn-sm" data-loan-refinance ${ids}${payDisabled}>Refinance</button>
                 </div>
                 ${canAct ? '' : '<p class="debt-detail">Payments wait for the auction or the pause to end.</p>'}
@@ -384,7 +421,7 @@ function updateRefinanceSummary() {
     summary.classList.remove('debt-flow-warning');
     renderRefinancePreview(borrower, selected);
     if (!borrower || !selected.length) {
-        summary.textContent = borrower ? 'Tick the loans to replace.' : '';
+        summary.textContent = borrower ? 'Pick the loans to replace.' : '';
         return;
     }
     const payoff = getRefinancePayoffAmount();
@@ -436,11 +473,13 @@ function renderRefinancePreview(borrower, selected) {
 function toggleDebtForm() {
     const action = document.getElementById('debtAction').value;
     const select = document.getElementById('debtAction');
+    const holdNote = anytimeMoveHoldNote();
     document.querySelectorAll('#debtModal [data-debt-tab]').forEach(tab => {
         const on = tab.dataset.debtTab === action;
         tab.setAttribute('aria-selected', String(on));
         tab.setAttribute('tabindex', on ? '0' : '-1');
         tab.disabled = !!select.querySelector(`option[value="${tab.dataset.debtTab}"]`)?.disabled;
+        tab.title = tab.disabled ? holdNote : '';
     });
     document.getElementById('loansView').hidden = action !== 'loans';
     document.getElementById('autopayView').hidden = action !== 'autopay';
@@ -561,7 +600,7 @@ async function refinanceDebt() {
     const refinanceAmount = parseFloat(document.getElementById('refinanceAmount').value);
 
     if (!borrower || !selectedItems.length) {
-        showSheetError('debtModal', 'Tick at least one loan.');
+        showSheetError('debtModal', 'Pick at least one loan.');
         return;
     }
 

@@ -12,7 +12,7 @@ const {
     findNearestType,
     randomDie,
 } = require('./board');
-const { hasMovedThisTurn, makeEvent, log, roundCents, GameRuleError, notEnoughCash } = require('./util');
+const { hasMovedThisTurn, makeEvent, log, roundCents, dollars, GameRuleError, notEnoughCash } = require('./util');
 const { calculateRentForLanding, recordCashFlow, ownsCompleteGroup } = require('./ledger');
 const {
     runCorporation,
@@ -87,7 +87,7 @@ function payClaimBeforeRolling(state, player, events) {
     const unpaid = Number(claim.unpaidAmount || 0);
     const short = roundCents(unpaid - Number(player.cash || 0));
     if (short > 0) {
-        throw new GameRuleError(400, `Pay the $${unpaid.toFixed(2)} you owe ${claim.creditorName} before rolling again: raise $${short.toFixed(2)} more, or end your turn and go bankrupt`);
+        throw new GameRuleError(400, `Pay the ${dollars(unpaid)} you owe ${claim.creditorName} before rolling again: raise ${dollars(short)} more, or end your turn and go bankrupt.`);
     }
     if (settleBankruptcyClaim(state, player, events)) {
         throw new GameRuleError(400, `${claim.creditorName} is out of the game, so you can't pay what you owe them. End your turn.`);
@@ -106,7 +106,7 @@ function payJailFine(state, player, events) {
 
 function useGetOutOfJailCard(state, player, events) {
     requireJailExitChoice(player);
-    if (!player.hasGetOutOfJailCard) throw new GameRuleError(400, 'No Get Out of Jail Free card available');
+    if (!player.hasGetOutOfJailCard) throw new GameRuleError(400, "You don't have a Get Out of Jail Free card.");
     state.lastDiceRoll = null;
     player.hasGetOutOfJailCard = false;
     releaseFromJail(player);
@@ -115,8 +115,8 @@ function useGetOutOfJailCard(state, player, events) {
 }
 
 function requireJailExitChoice(player) {
-    if (!player.inJail) throw new GameRuleError(400, 'Player is not in Jail');
-    if (player.diceRolled) throw new GameRuleError(400, 'Jail choice must be made before rolling');
+    if (!player.inJail) throw new GameRuleError(400, "You're not in Jail.");
+    if (player.diceRolled) throw new GameRuleError(400, 'Pay the fine or use a card before you roll.');
 }
 
 function movePlayer(state, player, spaces, events) {
@@ -313,9 +313,9 @@ function summarizeCardEffect(before, state, player) {
 }
 
 function buyProperty(state, player, payload, events) {
-    if (!hasMovedThisTurn(state, player)) throw new GameRuleError(400, 'Roll before buying a property');
+    if (!hasMovedThisTurn(state, player)) throw new GameRuleError(400, 'Roll the dice before buying a property.');
     const square = BOARD_SQUARES[player.position || 0];
-    if (!square || !square.propertyId) throw new GameRuleError(400, 'You are not on a property');
+    if (!square || !square.propertyId) throw new GameRuleError(400, "You're not on a property square.");
     const prop = state.properties.find(p => p.id === square.propertyId);
     if (!prop || prop.ownerId) throw new GameRuleError(400, 'That property is no longer for sale.');
     if (payload.corpId) {
@@ -343,14 +343,14 @@ function buyHouses(state, player, payload, events) {
         const delta = Number(deltaRaw);
         if (!Number.isInteger(delta) || delta <= 0) continue;
         const prop = state.properties.find(p => p.id === propId);
-        if (!prop || prop.ownerId !== ownerId) throw new GameRuleError(400, corp ? `${corp.ticker} doesn't own that property` : 'Can only improve owned properties');
-        if (!ownsCompleteGroup(state, ownerId, prop.color)) throw new GameRuleError(400, corp ? `${corp.ticker} must own the whole ${prop.color} group` : 'Must own complete color group');
+        if (!prop || prop.ownerId !== ownerId) throw new GameRuleError(400, corp ? `${corp.ticker} doesn't own that property.` : 'You can only build on properties you own.');
+        if (!ownsCompleteGroup(state, ownerId, prop.color)) throw new GameRuleError(400, corp ? `${corp.ticker} must own the whole ${prop.color} set.` : 'Own the complete color set before building.');
         if (!HOUSE_COSTS[prop.color]) throw new GameRuleError(400, 'You can only build on streets.');
         if ((prop.houses || 0) + delta > 5) throw new GameRuleError(400, 'A street holds at most 4 houses and a hotel.');
         totalCost += delta * HOUSE_COSTS[prop.color];
         changes.push({ prop, delta });
     }
-    if (changes.length === 0) throw new GameRuleError(400, 'No houses selected');
+    if (changes.length === 0) throw new GameRuleError(400, 'Pick at least one house or hotel to build.');
     const housesFlow = { kind: 'houses', note: `Built on ${changes.map(({ prop, delta }) => `${prop.name} (+${delta})`).join(', ')}` };
     if (corp) {
         requireTreasuryCash(corp, totalCost);
