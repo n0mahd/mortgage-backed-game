@@ -12,7 +12,7 @@ const SCREENS = [
     { name: 'laptop', viewport: { width: 1440, height: 820 }, phone: false },
 ];
 
-async function setupGame(request) {
+async function setupGame(request, { alicePosition = 0 } = {}) {
     const users = [];
     for (const name of ['Alice', 'Bob']) {
         const auth = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
@@ -37,7 +37,8 @@ async function setupGame(request) {
         const owner = owners[id];
         return { ...prop, id, houses: houses[id] || 0, ownerId: owner ? owner.user.id : null, ownerName: owner ? owner.name : null };
     });
-    const players = users.map(user => playerState(user.user.id, user.name, {
+    const players = users.map((user, index) => playerState(user.user.id, user.name, {
+        position: index === 0 ? alicePosition : 0,
         properties: properties.filter(p => p.ownerId === user.user.id).map(p => ({ id: p.id, name: p.name, value: p.price })),
     }));
     await apiJson(request, 'post', `${BASE_API}/games`, {
@@ -132,7 +133,7 @@ test('squares show owners and buildings, and a tap puts a square in the centre',
 });
 
 test('Roll Dice in the centre of the board moves your token', async ({ browser, request }) => {
-    const { room, alice } = await setupGame(request);
+    const { room, alice } = await setupGame(request, { alicePosition: 20 });
     const { context, page } = await openBoard(browser, SCREENS[3], room, alice);
 
     const token = page.locator(`.board-token[data-token-user="${alice.user.id}"]`);

@@ -75,8 +75,8 @@ function buyShares(state, player, payload, events) {
     const maxShares = getSaleableShares(corp);
     if (shares > maxShares) {
         throw new GameRuleError(400, maxShares > 0
-            ? `${corp.ticker} has only ${maxShares} treasury share(s) for sale`
-            : `${corp.ticker} has no treasury shares for sale. To buy shares a player holds, make them an offer in the Market.`);
+            ? `${corp.ticker} has only ${maxShares.toLocaleString('en-US')} share${maxShares === 1 ? '' : 's'} for sale.`
+            : `${corp.ticker} has no shares for sale. To buy shares a player holds, make them an offer in the Market.`);
     }
     // Treasury shares sell at what each share is worth right now (NAV). With
     // 12,000 shares a share is worth fractions of a cent, so only the total is

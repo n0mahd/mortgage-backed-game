@@ -119,7 +119,7 @@ test.describe('Host cleanup controls', () => {
         await page.getByRole('button', { name: 'Clear Expired' }).click();
         await confirmInApp(page);
         await expect(page.locator('#market-status')).toContainText('That offer expired', { timeout: 5000 });
-        await expect(page.locator('#tradeOffersList')).toContainText('No pending trade offers');
+        await expect(page.locator('#tradeOffersList')).toContainText('No offers right now.');
 
         const fetched = await apiJson(request, 'get', `${BASE_API}/games/${setup.game.id}`, {
             headers: { Authorization: `Bearer ${setup.host.token}` },

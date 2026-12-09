@@ -328,11 +328,10 @@ test.describe('Trading — past transactions', () => {
         await expect(page.locator('#marketProposalsCount')).toHaveText('1');
         await expect(page.locator('#executeTradeBtn')).toBeHidden();
         await page.locator('#tradeOffersList').getByRole('button', { name: 'Decline' }).click();
-        await expect(page.locator('#tradeOffersList')).toContainText('No pending trade offers');
+        await expect(page.locator('#tradeOffersList')).toContainText('No offers right now.');
         await expect(page.locator('#marketProposalsCount')).toBeHidden();
 
         await showMarketPane(page, 'Past trades');
-        await expect(page.locator('#tradeOffersList')).toBeHidden();
         const past = page.locator('#pastTradesList .trade-history-card');
         await expect(past).toHaveCount(2, { timeout: 5000 });
         await expect(past.first().locator('.badge')).toHaveText('Declined');
@@ -407,11 +406,11 @@ test.describe('Trading — counteroffers', () => {
         await expect(offers).toContainText('Your counteroffer to Bob');
         await expect(page.locator('#tradeCounterBanner')).toBeHidden();
 
-        await page.getByRole('tab', { name: /^Deals/ }).click();
-        await expect(page.locator('#market-status')).toBeEmpty();
         const past = page.locator('#pastTradesList .trade-history-card').first();
         await expect(past.locator('.badge')).toHaveText('Countered');
         await expect(past).toContainText('Alice countered');
+        await page.getByRole('tab', { name: /^Trade$/ }).click();
+        await expect(page.locator('#market-status')).toBeEmpty();
 
         // Bob accepts the counter: $40 for Mediterranean Ave.
         const current = await apiJson(request, 'get', `${BASE_API}/games/${game.id}`, { headers: { Authorization: `Bearer ${guestToken}` } });
@@ -508,7 +507,7 @@ test.describe('Trading — past transactions filter', () => {
         await showMarketPane(page, 'Past trades');
         const cards = page.locator('#pastTradesList .trade-history-card');
         await expect(cards).toHaveCount(10);
-        await expect(page.locator('.trade-history-more')).toContainText('Showing 10 of 12 trades.');
+        await expect(page.locator('.trade-history-more')).toContainText('10 of 12');
         await page.getByRole('button', { name: 'Show more' }).click();
         await expect(cards).toHaveCount(12);
         await expect(page.locator('.trade-history-more')).toHaveCount(0);

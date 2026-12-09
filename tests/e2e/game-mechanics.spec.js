@@ -790,7 +790,7 @@ test.describe('Game mechanics — UI', () => {
             page.locator('.action-btn-end-turn').click(),
         ]);
 
-        await expect(page.locator('#full-game-log')).toContainText('MBS became insolvent', { timeout: 5000 });
+        await expect(page.locator('#full-game-log')).toContainText('MBS went bust', { timeout: 5000 });
         await page.getByRole('button', { name: 'Corporations' }).click();
 
         const modal = page.locator('#corporationModal');

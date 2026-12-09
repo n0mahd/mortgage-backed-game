@@ -80,14 +80,15 @@ test('an IPO is created without a price, and treasury shares sell at NAV', async
 
     await gameButton(page, 'open-corporation').click();
     const cards = page.locator('#corporationModal .corp-summary');
-    await expect(cards.filter({ hasText: 'BRWN' })).toContainText('$0.0050');
+    await expect(cards.filter({ hasText: 'BRWN' })).toContainText('1% = $0.60');
     const trsyCard = cards.filter({ hasText: 'TRSY' });
     await expect(trsyCard).toContainText('3 shares for sale');
     await page.screenshot({ path: 'test-results/corporation-list-1280.png' });
     await trsyCard.click();
     const trsy = page.locator('#corporationModal .corp-detail');
-    await expect(trsy.locator('.corp-stats')).toContainText('$50');
-    await expect(trsy).toContainText('Buy TRSY shares at $50.00 each');
+    await expect(trsy.locator('.corp-ticker-plate')).toContainText('1% = $6');
+    await expect(trsy.locator('.corp-stats')).toContainText('$600');
+    await expect(trsy).toContainText('Buy TRSY shares');
     await expect(page.locator('#buyShares-corp-trsy')).toHaveAttribute('placeholder', /^Up to 3 /);
     await expect(trsy).not.toContainText('Price:');
 
@@ -96,7 +97,7 @@ test('an IPO is created without a price, and treasury shares sell at NAV', async
     await trsy.locator('button[data-game-action="buy-shares"]').click();
     await expect(page.locator('#corporationModal')).toBeHidden();
     await page.click('.nav-tab[data-section="log"]');
-    await expect(page.locator('#log')).toContainText('bought 2 shares of TRSY (2 from treasury) for $100');
+    await expect(page.locator('#log')).toContainText('bought 2 shares of TRSY for $100');
     const corp = await page.evaluate(() => currentGame.game_state.corporations.find(c => c.ticker === 'TRSY'));
     expect(corp.cash).toBe(700);
     expect(corp.treasuryShares).toBe(1);

@@ -76,7 +76,7 @@ test('a player can sell LLC shares through the Market tab', async ({ browser, re
     await showMarketPane(bob.page, 'Trade proposals');
     await expect(bob.page.locator('#tradeOffersList')).toContainText('4 ALC shares');
     await bob.page.click('[data-game-action="accept-trade-offer"]');
-    await expect(bob.page.locator('#market-status')).toContainText('Trade accepted');
+    await expect(bob.page.locator('#market-status')).toContainText('Trade done.');
 
     // Bob can now offer the shares he holds; Alice's side shows what she kept.
     await showMarketPane(bob.page, 'New trade');

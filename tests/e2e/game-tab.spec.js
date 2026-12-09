@@ -93,7 +93,7 @@ test.describe('Game tab', () => {
         await expect(page.locator('#winnerName')).toHaveText('Bob wins');
         await expect(page.locator('#winnerReason')).toHaveText('Last player standing');
 
-        await winner.getByRole('button', { name: 'Close' }).click();
+        await winner.locator('[data-close-modal="winnerModal"]').click();
         await expect(winner).toBeHidden();
         // The standings stay on the ticket, and come back after a reload without the sheet.
         const standings = page.locator('#gameContent .ticket-standings');

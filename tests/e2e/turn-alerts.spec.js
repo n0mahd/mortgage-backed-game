@@ -136,8 +136,10 @@ test.describe('Turn alerts', () => {
     test('desktop browsers explain blocked notifications', async ({ browser, request }) => {
         const { room, alice } = await setupGame(request);
         const context = await browser.newContext();
+        await context.addInitScript(() => {
+            Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
+        });
         const page = await signedInGame(context, room, alice.token);
-        // Headless Chromium reports notifications as blocked.
         await page.click('#turn-alerts-btn');
         await expect(page.locator('#turnAlertsHint')).toContainText('blocked');
         await context.close();

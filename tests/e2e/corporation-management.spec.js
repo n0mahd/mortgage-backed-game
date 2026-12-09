@@ -265,7 +265,7 @@ test('the chairman trades as the company and buys a property for it', async ({ b
     // Buy $240 asks who's buying, since Sam runs a company.
     await sam.page.click('.turn-dock [data-game-action="buy-property"]');
     await expect(sam.page.locator('#buyForChoices')).toBeVisible();
-    await expect(sam.page.locator('#buyForChoices')).toContainText('Treasury $600 → $360');
+    await expect(sam.page.locator('#buyForChoices')).toContainText('Cash $600 → $360');
     await sam.page.check('#buyForChoices input[value="corp-mbs"]');
     await sam.page.click('#confirm-purchase-btn');
     await expect.poll(async () => (await fetchState(request, game, users.Sam)).properties.find(p => p.id === 'prop-15').ownerId).toBe('corp-mbs');
@@ -442,7 +442,7 @@ test('the sheet lists corporations, then shows one in tabs on a phone and in two
     const summary = alex.page.locator('#corporationModal .corp-summary');
     await expect(summary).toHaveCount(1);
     await expect(summary).toContainText('MBS');
-    await expect(summary).toContainText('Chairman Sam, you own 30%');
+    await expect(summary).toContainText('Run by Sam · you own 30%');
     await summary.click();
     const detail = alex.page.locator('#corporationModal .corp-detail');
     await expect(detail.locator('[data-corp-panel="overview"]')).toBeVisible();

@@ -1,24 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Mortgage Backed app icon: a house backed by a stack of notes. Full-bleed; platforms round the corners. -->
-  <defs>
-    <radialGradient id="bg" cx="50%" cy="36%" r="72%">
-      <stop offset="0" stop-color="#2D6A4F"/>
-      <stop offset="1" stop-color="#12301F"/>
-    </radialGradient>
-    <g id="note">
-      <rect x="-172" y="-28" width="344" height="56" rx="8" fill="#B7E4C7"/>
-      <rect x="-158" y="-16" width="316" height="32" rx="5" fill="none" stroke="#2D6A4F" stroke-width="5"/>
-      <ellipse rx="26" ry="13" fill="#2D6A4F"/>
-    </g>
-  </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <use href="#note" transform="translate(256 420) rotate(-3)"/>
-  <use href="#note" transform="translate(263 362) rotate(2.5)"/>
-  <use href="#note" transform="translate(252 304) rotate(-1.5)"/>
-  <rect x="324" y="96" width="38" height="80" rx="4" fill="#FAFCF9"/>
-  <rect x="150" y="176" width="212" height="104" fill="#FAFCF9"/>
-  <path d="M112 190 L256 70 L400 190 Z" fill="#D4A017" stroke="#D4A017" stroke-width="16" stroke-linejoin="round"/>
-  <path d="M232 280 V236 a24 24 0 0 1 48 0 V280 Z" fill="#1B4332"/>
-  <rect x="176" y="204" width="36" height="36" rx="4" fill="#1B4332"/>
-  <rect x="300" y="204" width="36" height="36" rx="4" fill="#1B4332"/>
+  <!-- Mortgage Backed app icon: green house and red hotel stacked on a banknote with a rising chart arrow. -->
+  <rect width="512" height="512" fill="#12301F"/>
+  <g stroke="#14241C" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M88 380 L348 292 L436 350 L176 444 Z" fill="#B7E4C7"/>
+    <ellipse cx="262" cy="368" rx="44" ry="20" transform="rotate(-19 262 368)" fill="#52B788" stroke="none"/>
+    <path d="M142 292 L222 240 L314 278 L314 358 L224 396 L142 358 Z" fill="#27AE60"/>
+    <path d="M142 292 L224 328 L314 278" fill="none"/>
+    <path d="M224 328 L224 396" fill="none"/>
+    <path d="M192 152 L286 106 L386 170 L358 258 L266 286 L170 228 Z" fill="#E74C3C"/>
+    <path d="M192 152 L292 212 L386 170" fill="none"/>
+    <path d="M292 212 L266 286" fill="none"/>
+    <path d="M274 152 L318 88 L354 118 L394 64 L366 56 L418 44 L412 96 L394 64" fill="#F4B942"/>
+  </g>
 </svg>

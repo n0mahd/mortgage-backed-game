@@ -86,8 +86,8 @@ Other docs: player rules in `documents/game-rules.md` and `README.md`, open deci
   (`getToken`/`setToken`/`clearToken`, hotseat session, `replaceStoredToken`), room wrappers and
   Socket.IO (`subscribeToGame`, which emits on every room (re)join). Pages load the Socket.IO client
   from the backend at `/socket.io/socket.io.js`, not a CDN. Keeping screens live:
-  `watchForMissedUpdates` and `reloadOnSignInChange` (see Rules, "Live screens"). `src/js/ui.js`: DOM helpers
-  (`escapeHtml`, `formatMoney`, dice, `showToast`, `copyText`, `showPageLoadError`).
+  `watchForMissedUpdates` and `reloadOnSignInChange` (see Rules, "Live screens"). `src/js/ui.js`: DOM and dialog helpers
+  (`escapeHtml`, `formatMoney`, dice, `showToast`, `copyText`, `showPageLoadError`, `setupDialogs`, `confirmDialog`, `promptDialog`, `showSheetError`, `reportActionError`).
   `src/js/number-inputs.js`: money and share-count inputs.
 - One script per page: `src/js/index.js` (with `src/js/seat-link.js`, redeeming `?seat=` links),
   `src/js/auth.js` (password sign-in, create an account, email codes, `?next=`), `src/js/lobby.js`
@@ -110,12 +110,12 @@ Other docs: player rules in `documents/game-rules.md` and `README.md`, open deci
     (IPO and add-to-corporation sheets, the Corporations sheet: a list of every corporation, then one
     corporation's detail in tabs; chairman votes, buying treasury shares), `corporation-desk.js` (the chairman's tools: rent policy, dividends, Build houses and Borrow for buttons; property offers, whose cards `market.js` lists under Trade proposals),
     `cash-since-turn.js` (the ticket's "Since your last turn" stub before you roll: the money in and out between your turns, from `state.cashLedger`),
-    `market.js` (the Market's panes: trade form, payments, trade proposals and past transactions; share-deal summary),
-    `mergers.js` (`Mergers`: the merge sheet opened from New trade, recalculated on every keystroke,
-    the merger vote cards in Trade proposals and the value-flow chart; its numbers mirror
+    `market.js` (the Market's panes: Trade, Send cash, and Deals — open offers and past deals; share-deal summary),
+    `mergers.js` (`Mergers`: the merge sheet opened from Trade, recalculated on every keystroke,
+    the merger vote cards in Deals and the value-flow chart; its numbers mirror
     `gameRulesInternal/mergers.js`),
-    `rule-proposals.js` (`RuleProposals`: Market › Rule proposals, the house rules, the open vote, the
-    proposal form, and the 📜 badge on the Market tab), `device-alerts.js` (another
+    `rule-proposals.js` (`RuleProposals`: the `#rulesModal` House rules drawer opened from the
+    app-bar Rules pill, with its brass dot while a vote waits for you), `device-alerts.js` (another
     device, turn alerts, and the one-time turn alerts offer on the Game tab).
   - `property-display.js` (the players list with your deeds, deed lines, property colours and rent), `valuation.js` (net worth and
     company values), `log-format.js` (Recent events: wording, category icons, filters and turn headings).

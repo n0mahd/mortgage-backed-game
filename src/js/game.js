@@ -148,7 +148,7 @@ async function loadGameData(roomId) {
         document.getElementById('turn-alerts-btn')?.toggleAttribute('hidden', isHotseatMode || isSpectator);
 
         document.getElementById('user-email').textContent =
-            currentUser.username || currentUser.email || (currentPlayerData && currentPlayerData.name) || (isSpectator ? 'Watching' : 'Guest');
+            (currentPlayerData && currentPlayerData.name) || currentUser.username || currentUser.email || (isSpectator ? 'Watching' : 'Guest');
 
         // Render game state; from 1024px the board shows beside it, so draw it now too.
         renderGameState(gameState);

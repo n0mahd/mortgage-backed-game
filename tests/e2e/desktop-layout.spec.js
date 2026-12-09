@@ -76,15 +76,17 @@ test('turn column bottom is reachable on a short desktop window', async ({ brows
     // The page really is longer than the window, which is when the bug showed.
     expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight * 2)).toBe(true);
 
-    // The pinned column fits in the window...
-    const mainBox = await main.boundingBox();
-    expect(mainBox && mainBox.y + mainBox.height).toBeLessThanOrEqual(360);
+    // On desktop split tabletop (>=1024px) the board stays pinned on the left while
+    // the right rail (turn ticket, moves, then players) scrolls with the page—no
+    // nested scroll trap, and the last move sits above the players list.
+    await expect(page.locator('#board .board-frame')).toBeVisible();
+    const lastMoveBox = await lastMove.boundingBox();
+    const playersBox = await page.locator('.seat-list').boundingBox();
+    expect(lastMoveBox && playersBox && lastMoveBox.y).toBeLessThan(playersBox.y);
 
-    // ...and scrolling inside it brings the last move into view with the page still at the top.
-    await main.hover();
-    await page.mouse.wheel(0, 2000);
+    await lastMove.scrollIntoViewIfNeeded();
     await expect(lastMove).toBeInViewport({ ratio: 1 });
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect(page.locator('#board .board-frame')).toBeInViewport();
 
     await context.close();
 });

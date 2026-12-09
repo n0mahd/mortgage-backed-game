@@ -12,6 +12,7 @@ const {
     makeEvent,
     log,
     roundCents,
+    dollars,
     positiveNumber,
     nonNegativeNumber,
     positiveInt,
@@ -187,7 +188,7 @@ function validateTradeTerms(state, terms) {
 function validateTradeSide(state, giver, receiver) {
     const { propertyIds, jailCard } = splitTradeAssets(giver.assetIds);
     if (Number(giver.entity.cash || 0) + 1e-9 < giver.cash) {
-        throw new GameRuleError(400, giver.corp ? `${giver.corp.ticker}'s treasury doesn't have $${giver.cash.toFixed(2)}` : 'Insufficient trade cash');
+        throw new GameRuleError(400, giver.corp ? `${giver.corp.ticker} doesn't have ${dollars(giver.cash)} in cash.` : 'Not enough cash for that trade.');
     }
     if (giver.corp) {
         if (giver.corp.insolvent) throw new GameRuleError(400, `${giver.corp.ticker} went bust, so it can't trade.`);

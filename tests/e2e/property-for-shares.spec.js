@@ -108,7 +108,7 @@ test('a player trades a property into an LLC for its shares', async ({ browser, 
     await expect(offer).toContainText('12 → 9 (100% → 75%)');
     await expect(offer.locator('.trade-asset-tag.property')).toContainText('Into MBS');
     await sam.page.click('[data-game-action="accept-trade-offer"]');
-    await expect(sam.page.locator('#market-status')).toContainText('Trade accepted');
+    await expect(sam.page.locator('#market-status')).toContainText('Trade done.');
 
     const fetched = await apiJson(request, 'get', `${BASE_API}/games/${game.id}`, {
         headers: { Authorization: `Bearer ${users.Alex.token}` },

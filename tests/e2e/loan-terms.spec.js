@@ -136,9 +136,9 @@ test('take a loan on a chosen term, change autopay and pay it off', async ({ pag
     await expect(page.locator('#process-debt-btn')).toBeHidden();
     const row = page.locator('#loanList .loan-row');
     await expect(row).toContainText('5 turns left');
-    await expect(row).toContainText('$15 interest is added to the balance at End Turn.');
+    await expect(row).toContainText('+$15 interest at End Turn.');
     await Promise.all([actionSaved(page), row.locator('[data-loan-autopay]').selectOption('interest_only')]);
-    await expect(row).toContainText('The whole balance is due when the term ends.');
+    await expect(row).toContainText('Balance due when the term ends.');
     await expect(row.locator('[data-loan-autopay] option:checked')).toHaveText('Interest only · $15');
     expect((await fetchAlice(request, game, alice)).debts[0].autopay).toBe('interest_only');
     await Promise.all([actionSaved(page), row.locator('[data-loan-autopay]').selectOption('pay_down')]);
@@ -243,9 +243,9 @@ test("refinance a corporation's loans down to a smaller one", async ({ page, req
     await page.check('#refinance-debt-1');
     // The amount starts at the selected balance: the same loans on a new term.
     await expect(page.locator('#refinanceAmount')).toHaveValue('250');
-    await expect(page.locator('#refinanceSummary')).toContainText('No cash changes hands.');
+    await expect(page.locator('#refinanceSummary')).toContainText('No cash moves.');
     await page.fill('#refinanceAmount', '100');
-    await expect(page.locator('#refinanceSummary')).toContainText("$150 is paid down from LOAN's cash");
+    await expect(page.locator('#refinanceSummary')).toContainText("−$150 from LOAN's cash.");
     await page.selectOption('#refinanceTerm', '5');
     await Promise.all([actionSaved(page), page.click('#process-debt-btn')]);
     await expect(page.locator('#debtModal')).toBeHidden();
@@ -284,8 +284,8 @@ test('the Debt sheet shows a company loan coming due and fixes it from there', a
     const card = page.locator('#loanOutlook [data-outlook-borrower="corporation:corp-due"]');
     await expect(page.locator('#loanOutlook')).toContainText('When you end this turn');
     await expect(card).toContainText('Short $71');
-    await expect(card).toContainText('Loans due in full −$315');
-    await expect(card).toContainText('Unpaid interest added to loans +$12');
+    await expect(card).toContainText('Loan due −$315');
+    await expect(card).toContainText('Interest added +$12');
     await expect(card).toContainText('Cash after End Turn −$71');
 
     // Borrow: the form opens for DUE with the shortfall filled in, and the preview shows it gets through.
@@ -293,7 +293,8 @@ test('the Debt sheet shows a company loan coming due and fixes it from there', a
     await expect(page.locator('#debtIssuer')).toHaveValue('corporation:corp-due');
     await expect(page.locator('#loanAmount')).toHaveValue('71');
     await expect(page.locator('#loanShortfallHint')).toContainText('DUE is $71 short at End Turn');
-    await expect(page.locator('#loanLimit')).toContainText('You can borrow up to $40');
+    await expect(page.locator('#loanLimit')).toContainText('DUE can borrow up to');
+    await expect(page.locator('#loanLimit')).toContainText('$40');
     await expect(page.locator('#loanPreview')).toContainText('DUE cash $244 → $315');
     await expect(page.locator('#loanPreview')).toContainText('Cash after End Turn $0 ✓');
     await expect(page.locator('#loanPreview')).toContainText("That's over the $40 you can borrow");
@@ -311,7 +312,7 @@ test('the Debt sheet shows a company loan coming due and fixes it from there', a
     await expect(page.locator('#debtsToRefinance')).toContainText('due this turn');
     await expect(page.locator('#refinanceAmount')).toHaveValue('300');
     // 10 turns at 5% with autopay: $38.85 a turn, so $205.15 is left after End Turn.
-    await expect(page.locator('#refinancePreview')).toContainText('Taken at End Turn $315 → $38.85');
+    await expect(page.locator('#refinancePreview')).toContainText('Autopay at End Turn $315 → $38.85');
     await expect(page.locator('#refinancePreview')).toContainText('Cash after End Turn $205.15 ✓');
     await Promise.all([actionSaved(page), page.click('#process-debt-btn')]);
     await expect(page.locator('#debtModal')).toBeHidden();

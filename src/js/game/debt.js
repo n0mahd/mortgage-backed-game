@@ -12,7 +12,8 @@ function openDebtModal() {
     select.querySelectorAll('option[value="issue"], option[value="refinance"]').forEach(option => {
         option.disabled = !canAct;
     });
-    select.value = canAct && !getManagedLoans().length ? 'issue' : 'loans';
+    const hasShortfall = debtBorrowers().some(b => ((b.account?.debts || []).length || (!b.corp && borrowerOutlook(b).claim)) && borrowerOutlook(b).failing);
+    select.value = hasShortfall ? 'autopay' : (canAct && !getManagedLoans().length ? 'issue' : 'loans');
     // The rate is a house rule: a chip in the header.
     document.getElementById('loanRatesHint').textContent = `${LoanMath.loanRate(currentGame.game_state)}% / turn`;
     document.getElementById('debtIssuer').innerHTML = debtIssuerOptionsHtml();
