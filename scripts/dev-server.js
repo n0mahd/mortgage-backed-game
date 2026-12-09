@@ -4,6 +4,7 @@ const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const path = require('path');
+const zlib = require('zlib');
 const { URL } = require('url');
 
 const MIME_TYPES = {
@@ -16,8 +17,13 @@ const MIME_TYPES = {
     '.jpeg': 'image/jpeg',
     '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon',
+    '.woff2': 'font/woff2',
+    '.woff': 'font/woff',
     '.webmanifest': 'application/manifest+json',
 };
+
+const COMPRESSIBLE_EXTS = new Set(['.html', '.css', '.js', '.json', '.svg', '.webmanifest']);
+const COMPRESS_MIN_BYTES = 512;
 
 function createStaticProxyServer({ root, backendOrigin, noStore = false }) {
     const staticRoot = path.resolve(root);
@@ -111,12 +117,49 @@ function serveStatic(req, res, root, noStore) {
             res.end('Not found');
             return;
         }
-        res.writeHead(200, {
+        const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+        const isVersionedAsset = relative.startsWith('/src/') && /[?&]v=/.test(String(req.url || ''));
+        const headers = {
             'Content-Type': contentType(fullPath),
-            ...cacheHeaders(noStore),
-        });
-        fs.createReadStream(fullPath).pipe(res);
+            ETag: etag,
+            ...staticCacheHeaders(noStore, isVersionedAsset),
+        };
+        if (!noStore && req.headers['if-none-match'] === etag) {
+            res.writeHead(304, headers);
+            res.end();
+            return;
+        }
+        const ext = path.extname(fullPath).toLowerCase();
+        const encoding = stat.size >= COMPRESS_MIN_BYTES && COMPRESSIBLE_EXTS.has(ext)
+            ? pickEncoding(req.headers['accept-encoding'])
+            : null;
+        if (encoding) {
+            headers['Content-Encoding'] = encoding;
+            headers.Vary = 'Accept-Encoding';
+        } else {
+            headers['Content-Length'] = stat.size;
+        }
+        res.writeHead(200, headers);
+        if (req.method === 'HEAD') {
+            res.end();
+            return;
+        }
+        const stream = fs.createReadStream(fullPath);
+        if (encoding === 'br') {
+            stream.pipe(zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })).pipe(res);
+        } else if (encoding === 'gzip') {
+            stream.pipe(zlib.createGzip({ level: 6 })).pipe(res);
+        } else {
+            stream.pipe(res);
+        }
     });
+}
+
+function pickEncoding(acceptEncoding) {
+    const header = String(acceptEncoding || '').toLowerCase();
+    if (/\bbr\b/.test(header)) return 'br';
+    if (/\bgzip\b/.test(header)) return 'gzip';
+    return null;
 }
 
 function isInsideRoot(root, filePath) {
@@ -125,6 +168,12 @@ function isInsideRoot(root, filePath) {
 
 function cacheHeaders(noStore) {
     return noStore ? { 'Cache-Control': 'no-store' } : {};
+}
+
+function staticCacheHeaders(noStore, isVersionedAsset) {
+    if (noStore) return { 'Cache-Control': 'no-store' };
+    if (isVersionedAsset) return { 'Cache-Control': 'public, max-age=31536000, immutable' };
+    return { 'Cache-Control': 'no-cache' };
 }
 
 function contentType(filePath) {

@@ -32,6 +32,9 @@ const GATEWAY_ERROR_STATUSES = [502, 503, 504, 520, 521, 522, 523, 524, 525, 526
 
 // Newest game events, as loaded for the Recent events tab (the Board tab shows a few).
 let recentGameEvents = [];
+let gameLogNeedsFetch = false;
+// Hidden tabs/panels skip full DOM rebuilds until opened (or visible on desktop).
+const dirtyGameTabs = new Set();
 // The Recent events filter (a LOG_EVENT_FILTERS key) and search text; kept for this page view only.
 let logEventFilter = 'all';
 let logSearchQuery = '';
@@ -111,8 +114,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 // Load game and room data
 async function loadGameData(roomId) {
     try {
-        // Load room data
-        const room = await getRoomById(roomId);
+        // Load room and game data in parallel to avoid a serial boot waterfall.
+        const [room, game] = await Promise.all([
+            getRoomById(roomId),
+            getGameByRoomId(roomId),
+        ]);
 
         currentRoom = room;
 
@@ -121,8 +127,6 @@ async function loadGameData(roomId) {
         const roomTitle = document.getElementById('room-title');
         if (roomTitle && room.name) roomTitle.textContent = room.name;
 
-        // Load game data
-        const game = await getGameByRoomId(roomId);
         if (!game) throw new Error('Game not found for this room');
 
         currentGame = game;
@@ -150,9 +154,10 @@ async function loadGameData(roomId) {
         document.getElementById('user-email').textContent =
             (currentPlayerData && currentPlayerData.name) || currentUser.username || currentUser.email || (isSpectator ? 'Watching' : 'Guest');
 
-        // Render game state; from 1024px the board shows beside it, so draw it now too.
+        // Render game state; board renders now only when visible (Board tab or desktop split).
         renderGameState(gameState);
-        renderBoardTab();
+        renderBoardTabIfVisible();
+        dirtyGameTabs.add('market');
         if (!isHotseatMode && !isSpectator && !gameState.ended) maybeShowTurnAlertsPrompt();
 
         // A resumed or reloaded hotseat game starts on player 1's token; hand the
@@ -163,7 +168,7 @@ async function loadGameData(roomId) {
             showHotseatInterstitial(turnPlayer.name);
         }
 
-        // Load game log
+        // Load initial game log once; subsequent moves append events incrementally.
         await loadGameLog();
 
     } catch (error) {
@@ -179,7 +184,7 @@ function setupRealtimeSubscriptions() {
     }, () => {
         reportPresence();
         resyncGame();
-        refreshRoomInfo();
+        if (Date.now() - lastGameSyncAt > 2000) refreshRoomInfo();
     });
     RejoinPrompts.watch(currentRoom.id);
     // Host rights can move to another player mid-game (Manage players).
@@ -270,14 +275,51 @@ function isMyTurnIn(game) {
     return !!currentPlayer && currentPlayer.userId === currentUser.id;
 }
 
+function isBoardVisible() {
+    if (document.getElementById('board')?.classList.contains('active')) return true;
+    return typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
+}
+
+function isMarketVisible() {
+    return !!document.getElementById('market')?.classList.contains('active');
+}
+
+function renderBoardTabIfVisible() {
+    if (isBoardVisible()) {
+        dirtyGameTabs.delete('board');
+        renderBoardTab();
+    } else {
+        dirtyGameTabs.add('board');
+    }
+}
+
+function refreshMarketIfVisible() {
+    if (isMarketVisible()) {
+        dirtyGameTabs.delete('market');
+        populatePlayerDropdowns();
+    } else {
+        dirtyGameTabs.add('market');
+    }
+}
+
+function ingestRecentEvents(newEvents) {
+    if (!Array.isArray(newEvents) || newEvents.length === 0) return false;
+    const seen = new Set(recentGameEvents.map(event => event.id).filter(Boolean));
+    const additions = newEvents.filter(event => !event.id || !seen.has(event.id));
+    if (additions.length === 0) return false;
+    recentGameEvents = orderGameEventsNewestFirst([...additions, ...recentGameEvents]).slice(0, 100);
+    return true;
+}
+
 async function applyGameUpdate(game, options = {}) {
     if (!game || !game.game_state) return;
     const incomingVersion = Number(game.state_version ?? 0);
     const currentVersion = Number(currentGame?.state_version ?? -1);
-    if (!options.force && incomingVersion < currentVersion) return;
+    if (!options.force && incomingVersion <= currentVersion) return;
 
     const wasMyTurn = isMyTurnIn(currentGame);
     const wasEnded = !!currentGame?.game_state?.ended;
+    const versionGap = currentVersion >= 0 && incomingVersion > currentVersion + 1;
     currentGame = game;
     lastGameSyncAt = Date.now();
     const gameState = game.game_state;
@@ -287,9 +329,18 @@ async function applyGameUpdate(game, options = {}) {
     }
 
     renderGameState(gameState);
-    await loadGameLog();
-    renderBoardTab();
-    populatePlayerDropdowns();
+
+    const incomingEvents = Array.isArray(options.recentEvents)
+        ? options.recentEvents
+        : (Array.isArray(game.recent_events) ? game.recent_events : null);
+    if (incomingEvents && !versionGap) {
+        if (ingestRecentEvents(incomingEvents)) renderGameLog();
+    } else {
+        await loadGameLog();
+    }
+
+    renderBoardTabIfVisible();
+    refreshMarketIfVisible();
     // Open sheets recalculate from the new state, keeping what was typed.
     Mergers.refresh();
     refreshCorporationSheets();
@@ -341,7 +392,9 @@ function renderGameState(gameState) {
     `;
 
     document.body.classList.toggle('has-double-dock', !!gameContent.querySelector('.turn-dock .dock-row + .dock-row'));
-    RuleProposals.render();
+    if (document.getElementById('rulesModal')?.classList.contains('active')) {
+        RuleProposals.render();
+    }
     updateTabAlerts();
 }
 
@@ -356,6 +409,7 @@ function secondsUntil(isoTime) {
 // Load game log from events table
 async function loadGameLog() {
     try {
+        gameLogNeedsFetch = false;
         const events = await apiFetch(`/games/${currentGame.id}/events`);
         recentGameEvents = orderGameEventsNewestFirst(Array.isArray(events) ? events : []);
         renderGameLog();
@@ -494,6 +548,7 @@ function dismissHotseatInterstitial() {
 
     // Re-render from the new player's perspective
     renderGameState(gameState);
+    refreshMarketIfVisible();
     document.getElementById('hotseat-interstitial').style.display = 'none';
 }
 
@@ -577,7 +632,7 @@ async function performGameAction(type, payload = {}) {
         try {
             const events = result.events || [];
             const endedNow = !!result.game?.game_state?.ended && !endedBefore;
-            await applyGameUpdate(result.game, { force: true, suppressWinner: true });
+            await applyGameUpdate(result.game, { force: true, suppressWinner: true, recentEvents: result.recent_events });
             // One sheet at a time: a bankruptcy summary first, the standings when it closes.
             const liquidationShown = showLiquidationSummaryFromEvents(events);
             if (endedNow && liquidationShown) {
@@ -655,7 +710,8 @@ async function refreshCurrentGame() {
     lastGameSyncAt = Date.now();
     currentPlayerData = currentGame.game_state.players.find(p => p.userId === currentUser.id);
     renderGameState(currentGame.game_state);
-    renderBoardTab();
+    renderBoardTabIfVisible();
+    refreshMarketIfVisible();
 }
 
 function makeActionId() {
@@ -682,9 +738,10 @@ function showWinnerFromState(gameState, reason) {
     openModal('winnerModal');
 }
 
-// Why the game ended, from the engine's "Game over - <reason>" log line (finishGame in
-// turns.js), without the winner's name the sheet already shows.
+// Why the game ended: server-projected endReason, falling back to the engine's
+// "Game over - <reason>" log line when present.
 function winnerReasonFromState(gameState) {
+    if (gameState?.endReason) return gameState.endReason;
     const log = gameState?.gameLog || [];
     const line = [...log].reverse().find(entry => /^Game over - /.test(entry.message || ''));
     if (!line) return '';
@@ -785,10 +842,16 @@ function showSection(tab, sectionName) {
     document.body.dataset.section = sectionName;
     window.scrollTo({ top: 0 });
 
-    // The board draws its own Roll button only on the Board tab, so redraw it on every switch.
-    renderBoardTab();
+    // The board draws its own Roll button only on the Board tab, so redraw it when visible.
+    renderBoardTabIfVisible();
     if (sectionName === 'market') {
+        if (dirtyGameTabs.has('market')) {
+            dirtyGameTabs.delete('market');
+            populatePlayerDropdowns();
+        }
         openMarketOnWaitingOffer();
+    } else if (sectionName === 'log' && gameLogNeedsFetch) {
+        loadGameLog();
     }
 
     updateTabAlerts();
@@ -821,8 +884,13 @@ function announceTabAlert(message) {
 
 // Wire up the page's static controls once the game has loaded.
 function setupUIListeners() {
-    // Populate player dropdowns
-    populatePlayerDropdowns();
+    // Market dropdowns populate lazily when Market is opened (or immediately if visible).
+    refreshMarketIfVisible();
+    if (typeof window.matchMedia === 'function') {
+        window.matchMedia('(min-width: 1024px)').addEventListener('change', () => {
+            if (isBoardVisible() && dirtyGameTabs.has('board')) renderBoardTabIfVisible();
+        });
+    }
 }
 
 function bindStaticGameControls() {

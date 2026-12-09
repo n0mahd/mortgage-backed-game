@@ -9,8 +9,12 @@ const { migrate } = require('./migrations');
 const DB_PATH = getConfig().dbPath;
 const db = new DatabaseSync(DB_PATH);
 
-// Enable WAL mode and foreign keys
+// Enable WAL mode, safe high-speed pragmas, and foreign keys
 db.exec(`PRAGMA journal_mode = WAL`);
+db.exec(`PRAGMA synchronous = NORMAL`);
+db.exec(`PRAGMA busy_timeout = 5000`);
+db.exec(`PRAGMA temp_store = MEMORY`);
+db.exec(`PRAGMA cache_size = -16000`);
 db.exec(`PRAGMA foreign_keys = ON`);
 
 migrate(db);

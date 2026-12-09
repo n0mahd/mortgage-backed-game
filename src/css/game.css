@@ -1,0 +1,3141 @@
+/*
+ * Mortgage Backed — game, board, market, and sheet styles.
+ * Loaded after tokens.css and base.css on game.html, hotseat.html, and design-system.html.
+ */
+
+/* ── 8. Game: chrome and tab bar ───────────────────────────────── */
+
+.game-page .container {
+    padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--s6));
+}
+
+/* Reserve space for the action dock on your turn (two rows in jail or when buying after doubles) */
+.game-page.is-my-turn .container {
+    padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 96px);
+}
+
+.game-page.is-my-turn.has-double-dock .container {
+    padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 158px);
+}
+
+.section { display: none; }
+.section.active { display: block; }
+
+.section > h2 {
+    font-family: var(--font-money);
+    font-size: var(--text-title1);
+    color: var(--forest);
+    margin: var(--s4) 0 var(--s2);
+}
+
+.section-lede {
+    color: var(--ink-2);
+    font-size: var(--text-sub);
+    margin-bottom: var(--s4);
+}
+
+.nav-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-tab-bar);
+    display: grid;
+    /* One column per visible tab, so a hidden tab (Market for a watching host) leaves no gap */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    padding: 0 var(--s2) var(--safe-bottom);
+    background: var(--forest);
+    box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.2);
+}
+
+.nav-tab[hidden] { display: none; }
+
+.nav-tab {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: var(--tabbar-h);
+    border: 0;
+    background: none;
+    color: color-mix(in srgb, var(--mint-wash) 62%, transparent);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.nav-tab svg {
+    width: 24px;
+    height: 24px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.nav-tab.active { color: var(--on-dark); }
+
+.nav-tab.active::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 30%;
+    right: 30%;
+    height: 3px;
+    border-radius: 0 0 3px 3px;
+    background: var(--gold-bright);
+}
+
+.nav-tab:active { color: var(--mint); }
+
+/* Focus rings on forest chrome need the light ring to stay visible */
+.nav-tabs :focus-visible,
+.turn-ticket :focus-visible,
+.landing-hero :focus-visible,
+.invite-code-display :focus-visible,
+#hotseat-interstitial :focus-visible { outline-color: var(--mint); }
+
+/* Tab alerts: the tab you need lights up instead of a pill floating over the page.
+   On your turn, away from Game, the Game tab turns gold and reads "Your turn";
+   a rule vote waiting on you puts a 📜 badge on Market. Both pulse as they appear. */
+.nav-tab.is-turn {
+    margin: 6px 4px;
+    height: calc(var(--tabbar-h) - 12px);
+    border-radius: 12px;
+    background: var(--gold-bright);
+    color: var(--forest-deep);
+    font-weight: 700;
+    animation: tab-alert-pulse 1.2s var(--ease-out) 2;
+}
+
+.nav-tab.is-turn:active { background: var(--gold-press); color: var(--forest-deep); }
+
+.nav-tab .tab-badge {
+    position: absolute;
+    top: 5px;
+    left: calc(50% + 6px);
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--on-dark);
+    box-shadow: 0 0 0 2px var(--forest);
+    font-size: 12px;
+    line-height: 1;
+    animation: tab-alert-pulse 1.2s var(--ease-out) 2;
+}
+
+@keyframes tab-alert-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(212, 160, 23, 0.7); }
+    100% { box-shadow: 0 0 0 10px rgba(212, 160, 23, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nav-tab.is-turn,
+    .nav-tab .tab-badge { animation: none; }
+}
+
+/* ── 9. Game: turn ticket (the signature element) ──────────────── */
+
+.turn-ticket {
+    --turn-color: var(--emerald);
+    position: relative;
+    margin-top: var(--s2);
+    padding: var(--s4) var(--s4) var(--s3);
+    border-radius: var(--r-group);
+    background: var(--banknote);
+    color: var(--on-dark);
+    overflow: hidden;
+    isolation: isolate;
+}
+
+/* Engraved inner frame, like the border of a note */
+.turn-ticket::after {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border: 1px solid rgba(212, 160, 23, 0.35);
+    border-radius: 10px;
+    pointer-events: none;
+    z-index: -1;
+}
+
+.turn-ticket.is-paused {
+    background: var(--guilloche), linear-gradient(160deg, var(--paused-plate) 0%, var(--paused-plate-deep) 100%);
+}
+
+.ticket-top {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+}
+
+.ticket-top .avatar {
+    box-shadow: 0 0 0 2px var(--forest), 0 0 0 4px var(--turn-color);
+}
+
+.ticket-heading {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s2);
+}
+
+.game-header h2,
+.ticket-title {
+    font-family: var(--font-money);
+    font-size: var(--text-title2);
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--on-dark);
+}
+
+/* Jail: three turns to roll doubles, the used ones filled */
+.jail-tries { display: inline-flex; gap: 4px; }
+
+.jail-tries i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1.5px solid var(--mint);
+}
+
+.jail-tries i.is-used { background: var(--mint); }
+
+.ticket-money {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--s3);
+    margin-top: var(--s3);
+}
+
+.ticket-cash {
+    display: block;
+    font-family: var(--font-money);
+    font-size: var(--text-display);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: lining-nums proportional-nums;
+    color: var(--on-dark);
+}
+
+.ticket-cash.is-negative { color: var(--on-dark-danger); }
+
+.ticket-side {
+    text-align: right;
+    font-size: var(--text-footnote);
+    color: color-mix(in srgb, var(--mint-wash) 85%, transparent);
+}
+
+.ticket-side strong {
+    display: block;
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    font-weight: 700;
+    color: var(--on-dark);
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+/* Off your turn: your cash on a compact note, under the strip for whose turn it is */
+.turn-ticket.is-compact { padding: var(--s3) var(--s4); }
+.turn-ticket.is-compact .ticket-money { margin-top: 0; align-items: center; }
+.turn-ticket.is-compact .ticket-cash { flex: 1; min-width: 0; font-size: var(--text-title1); }
+
+.turn-strip {
+    --turn-color: var(--emerald);
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    margin-top: var(--s2);
+    padding: var(--s2) var(--s3) var(--s2) var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+    box-shadow: inset 4px 0 0 var(--turn-color);
+}
+
+.turn-strip + .turn-ticket { margin-top: var(--s2); }
+.turn-strip.is-paused { opacity: 0.7; }
+
+.turn-strip-title {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.turn-strip .die-face {
+    width: 26px;
+    height: 26px;
+    padding: 4px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+
+.turn-strip .die-face i.pip { width: 4px; height: 4px; }
+
+/* The stub: a tear-off strip at the foot of the note for what came in since your last turn */
+.ticket-stub {
+    display: block;
+    margin: var(--s3) calc(var(--s4) * -1) calc(var(--s3) * -1);
+    padding: var(--s3) var(--s4);
+    border-top: 1.5px dashed color-mix(in srgb, var(--mint) 40%, transparent);
+    background: rgba(0, 0, 0, 0.16);
+}
+
+.ticket-stub-caption {
+    flex-basis: 100%;
+    display: block;
+    font-size: var(--text-caption);
+    color: color-mix(in srgb, var(--mint-wash) 70%, transparent);
+}
+
+.ticket-stub-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--s3);
+    row-gap: 4px;
+}
+
+summary.ticket-stub-row { list-style: none; cursor: pointer; }
+summary.ticket-stub-row::-webkit-details-marker { display: none; }
+
+.ticket-stub-band {
+    --stub-color: var(--mint);
+    width: 6px;
+    align-self: stretch;
+    min-height: 32px;
+    border-radius: 3px;
+    background: var(--stub-color);
+}
+
+.ticket-stub-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ticket-stub-copy strong { font-size: var(--text-body); font-weight: 650; overflow-wrap: anywhere; }
+.ticket-stub-copy span { font-size: var(--text-footnote); color: var(--mint); overflow-wrap: anywhere; }
+
+.ticket-stub-amount {
+    font-size: var(--text-title2);
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.ticket-stub-amount.is-in { color: var(--mint); }
+.ticket-stub-amount.is-out { color: var(--on-dark-danger); }
+
+.ticket-stub-chevron {
+    width: 20px;
+    height: 20px;
+    color: var(--mint);
+    transition: transform var(--dur) var(--ease-out);
+}
+
+.ticket-stub[open] .ticket-stub-chevron { transform: rotate(180deg); }
+
+.ticket-stub-list {
+    list-style: none;
+    margin: var(--s2) 0 0;
+    padding: 0;
+}
+
+.ticket-stub-list .ticket-stub-row {
+    padding: var(--s2) 0;
+    border-top: 1px solid color-mix(in srgb, var(--mint) 18%, transparent);
+}
+
+.ticket-stub-list .ticket-stub-copy strong { font-size: var(--text-sub); }
+.ticket-stub-list .ticket-stub-amount { font-size: var(--text-body); }
+
+/* Game over: the standings on the note */
+.ticket-standings {
+    list-style: none;
+    margin: var(--s3) 0 0;
+    padding: 0;
+}
+
+.ticket-standing {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s2) 0;
+    border-top: 1px solid color-mix(in srgb, var(--mint) 18%, transparent);
+}
+
+.ticket-standing:first-child { border-top: 0; }
+
+.ticket-rank {
+    width: 1.4em;
+    font-family: var(--font-money);
+    font-weight: 700;
+    color: var(--mint);
+}
+
+.ticket-standing-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+
+.ticket-standing-worth {
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    font-weight: 700;
+    font-variant-numeric: lining-nums proportional-nums;
+    white-space: nowrap;
+}
+
+.ticket-standing.is-winner .ticket-rank,
+.ticket-standing.is-winner .ticket-standing-worth { color: var(--gold-bright); }
+
+.ticket-standing.is-out { opacity: 0.55; }
+.ticket-standing.is-out .ticket-standing-name { text-decoration: line-through; }
+
+.ticket-standing.is-you .ticket-standing-name::after {
+    content: ' (you)';
+    font-weight: 500;
+    color: var(--mint);
+}
+
+/* CSS dice */
+.dice-pair {
+    display: inline-flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.die-face {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    width: 34px;
+    height: 34px;
+    padding: 5px;
+    border-radius: 8px;
+    background: var(--die);
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.die-face i { display: block; }
+
+.die-face i.pip {
+    width: 6px;
+    height: 6px;
+    margin: auto;
+    border-radius: 50%;
+    background: var(--forest-deep);
+}
+
+.die-face.is-blank {
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+}
+
+.dice-pair.is-rolling .die-face {
+    animation: die-tumble 520ms var(--ease-out);
+}
+
+.dice-pair.is-rolling .die-face + .die-face { animation-delay: 70ms; }
+
+@keyframes die-tumble {
+    0% { transform: translateY(-14px) rotate(-200deg) scale(0.8); opacity: 0; }
+    60% { transform: translateY(2px) rotate(12deg) scale(1.04); opacity: 1; }
+    100% { transform: none; }
+}
+
+/* Narrow phones (SE, folds): keep the ticket to its essentials */
+@media (max-width: 400px) {
+    .turn-ticket { padding: var(--s3) var(--s3) var(--s3); }
+    .ticket-top { gap: var(--s2); }
+    .ticket-top .avatar { width: 32px; height: 32px; }
+    .game-header h2,
+    .ticket-title { font-size: var(--text-title3); }
+    .ticket-cash { font-size: 2.25rem; }
+    .turn-ticket.is-compact .ticket-cash { font-size: var(--text-title2); }
+    .die-face { width: 28px; height: 28px; padding: 4px; border-radius: 7px; }
+    .die-face i.pip { width: 5px; height: 5px; }
+    .ticket-stub { margin-left: calc(var(--s3) * -1); margin-right: calc(var(--s3) * -1); padding-left: var(--s3); padding-right: var(--s3); }
+}
+
+/* KPI strip under the cash: debt, what can still be borrowed, cash after End Turn */
+.ticket-kpis {
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 1px;
+    margin: var(--s3) 0 0;
+    border-radius: var(--r-control);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--mint-wash) 18%, transparent);
+}
+
+.ticket-kpi {
+    min-width: 0;
+    padding: 6px var(--s2);
+    background: color-mix(in srgb, var(--forest-deep) 70%, transparent);
+    text-align: center;
+}
+
+.ticket-kpi dt {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: color-mix(in srgb, var(--mint-wash) 70%, transparent);
+    white-space: nowrap;
+}
+
+.ticket-kpi dd {
+    margin: 0;
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+    font-weight: 700;
+    font-size: var(--text-sub);
+    color: var(--on-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ticket-kpi.is-owed dd { color: var(--on-dark-danger); }
+
+/* Neighbourhood ribbon: five squares around the token in play; tap one for its details */
+.hood { margin-top: var(--s3); }
+
+.hood-row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.hood-tile {
+    --set-color: var(--rule-strong);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 72px;
+    padding: 0 3px 6px;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-deed);
+    background: var(--deed);
+    color: var(--ink);
+    font: inherit;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.hood-band { align-self: stretch; height: 10px; margin: 0 -3px 2px; background: var(--set-color); }
+.hood-tile.set-brown { --set-color: var(--street-brown); }
+.hood-tile.set-light-blue { --set-color: var(--street-light-blue); }
+.hood-tile.set-pink { --set-color: var(--street-pink); }
+.hood-tile.set-orange { --set-color: var(--street-orange); }
+.hood-tile.set-red { --set-color: var(--street-red); }
+.hood-tile.set-yellow { --set-color: var(--street-yellow); }
+.hood-tile.set-green { --set-color: var(--street-green); }
+.hood-tile.set-dark-blue { --set-color: var(--street-dark-blue); }
+.hood-tile.set-railroad { --set-color: var(--street-railroad); }
+.hood-tile.set-utility { --set-color: var(--street-utility); }
+
+.hood-tile.is-here { border-color: var(--gold-bright); box-shadow: 0 0 0 2px var(--gold-bright); }
+.hood-tile.is-open { background: var(--gold-wash); }
+.hood-tile:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
+
+.hood-name {
+    max-width: 100%;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.hood-price,
+.hood-owner {
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.hood-price.is-tax { color: var(--danger); }
+
+.hood-owner {
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--forest);
+    color: var(--on-dark);
+}
+
+.hood-tokens { display: flex; justify-content: center; margin-top: auto; }
+.hood-tokens .avatar + .avatar { margin-left: -5px; }
+.hood-more { font-size: 0.625rem; font-weight: 700; color: var(--ink-3); margin-left: 2px; }
+
+.hood-detail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin-top: var(--s2);
+    padding: var(--s3);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-control);
+    background: var(--deed);
+}
+
+.hood-detail-text { display: flex; flex-direction: column; gap: 2px; }
+.hood-detail-text span { font-size: var(--text-footnote); color: var(--ink-2); }
+.hood-board-link { align-self: flex-end; font-size: var(--text-footnote); }
+
+/* ── 10. Game: context cards under the ticket ──────────────────── */
+
+.turn-context {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin-top: var(--s3);
+}
+
+.turn-context:empty { display: none; }
+
+/* The square in play, as a title deed: colour band, then rent ladder or a stamp */
+.square-card {
+    --square-color: var(--ink-3);
+    --square-ink: var(--on-dark);
+    margin-top: var(--s3);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+    overflow: hidden;
+}
+
+.square-card-band {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    background: var(--square-color);
+    color: var(--square-ink);
+}
+
+.square-card.is-plain .square-card-band {
+    background: var(--paper-deep);
+    color: var(--ink);
+}
+
+.square-card-title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.square-card-title strong {
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    font-weight: 700;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.square-card-title span { font-size: var(--text-caption); opacity: 0.9; }
+
+.square-card-band .avatar { box-shadow: 0 0 0 2px var(--on-dark); }
+
+.square-card-ticker {
+    padding: 2px 8px;
+    border-radius: var(--r-chip);
+    background: var(--note);
+    color: var(--forest);
+    font-family: var(--font-money);
+    font-size: var(--text-caption);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+}
+
+.square-card-body { padding: var(--s3) var(--s4) var(--s4); }
+
+.square-card-body.has-stamp {
+    display: flex;
+    justify-content: center;
+    padding: var(--s4);
+}
+
+.rent-ladder {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--s1);
+}
+
+.rent-ladder-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    padding: var(--s2) 2px;
+    border-radius: var(--r-control);
+    background: var(--paper);
+}
+
+.rent-ladder-step span {
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+    white-space: nowrap;
+}
+
+.rent-ladder-step strong { font-size: var(--text-body); font-weight: 700; white-space: nowrap; }
+
+.rent-ladder-step.is-lit {
+    background: var(--mint-wash);
+    box-shadow: inset 0 0 0 1.5px var(--jade);
+}
+
+/* Under a deed for sale: set progress, borrowing it adds, cash after */
+.deed-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px var(--s2);
+    margin: var(--s3) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-caption);
+    color: var(--ink-2);
+}
+
+.deed-facts li {
+    padding: 2px var(--s2);
+    border-radius: var(--r-chip);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.buy-deed { margin: 0 0 var(--s2); }
+
+/* Rent paid or received for this landing, stamped across the deed */
+.square-stamp {
+    transform: rotate(-6deg);
+    padding: 4px 12px;
+    border: 2.5px solid currentColor;
+    border-radius: 8px;
+    font-family: var(--font-money);
+    font-size: var(--text-title1);
+    font-weight: 800;
+    font-variant-numeric: lining-nums proportional-nums;
+    line-height: 1.2;
+}
+
+.square-stamp.is-out { color: var(--danger); }
+.square-stamp.is-in { color: var(--emerald); }
+.square-stamp.is-neutral { color: var(--ink-2); }
+
+
+.card-effect-summary,
+.pause-panel {
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r-group);
+    background: var(--gold-wash);
+    box-shadow: inset 4px 0 0 var(--gold-bright);
+}
+
+.card-effect-summary span {
+    display: block;
+    font-size: var(--text-caption);
+    font-weight: 650;
+    color: var(--gold);
+}
+
+.card-effect-summary strong,
+.pause-panel strong {
+    display: block;
+    font-size: var(--text-body);
+    font-weight: 650;
+    color: var(--ink);
+}
+
+.card-effect-summary p,
+.pause-panel p {
+    margin-top: 2px;
+    font-size: var(--text-footnote);
+    color: var(--ink-2);
+}
+
+/* Auction */
+.auction-panel {
+    margin-top: var(--s3);
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1.5px solid var(--gold-bright);
+}
+
+.auction-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s1);
+    margin-bottom: var(--s2);
+}
+
+.auction-label {
+    font-size: var(--text-caption);
+    font-weight: 650;
+    color: var(--gold);
+}
+
+.auction-header h3 {
+    font-family: var(--font-money);
+    font-size: var(--text-title2);
+}
+
+.auction-header > strong {
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    color: var(--forest);
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+/* "No bids yet" is a state, not a number */
+.auction-header > strong.is-empty {
+    font-family: var(--font-ui);
+    font-size: var(--text-body);
+    font-weight: 600;
+    color: var(--ink-2);
+}
+
+.auction-panel > p {
+    font-size: var(--text-footnote);
+    color: var(--ink-2);
+}
+
+.auction-expiry { margin-top: var(--s2); }
+
+.auction-note {
+    margin-top: var(--s1);
+    font-weight: 600;
+    color: var(--forest) !important;
+}
+
+.auction-actions {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    gap: var(--s2);
+    margin-top: var(--s3);
+}
+
+.auction-actions input {
+    font-family: var(--font-money);
+    font-weight: 700;
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+
+/* ── 11. Game: action dock and moves ───────────────────────────── */
+
+.turn-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--tabbar-h) + var(--safe-bottom));
+    z-index: var(--z-dock);
+    padding: var(--s3) var(--s4);
+    background: color-mix(in srgb, var(--paper) 94%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: var(--lift-float);
+}
+
+.dock-inner {
+    max-width: var(--page-max);
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+}
+
+.dock-row {
+    display: flex;
+    gap: var(--s2);
+}
+
+.dock-row > .btn {
+    flex: 1 1 0;
+    min-height: var(--tap-primary);
+    min-width: 0;
+}
+
+.dock-row > .btn-secondary,
+.dock-row > .btn-warning { flex: 0.7 1 0; }
+.dock-row > .btn:only-child { flex: 1 1 0; }
+
+.moves {
+    margin-top: var(--s3);
+}
+
+/* Buy <street> · $X: the street name gives way before the price does */
+.action-btn-buy { min-width: 0; white-space: nowrap; }
+.action-btn-object { display: inline-block; max-width: 11ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+
+@media (min-width: 400px) {
+    .action-btn-object { max-width: 16ch; }
+}
+
+/* Moves: one row of icon tools, only the ones you can take now */
+.move-tools {
+    display: flex;
+    gap: var(--s2);
+}
+
+.move-tool {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    /* A fifth of the row at most, so one or two tools don't stretch across it */
+    max-width: calc((100% - 4 * var(--s2)) / 5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: var(--s1) 2px;
+    border: 0;
+    border-radius: var(--r-control);
+    background: var(--note);
+    box-shadow: inset 0 0 0 1px var(--rule);
+    color: var(--forest);
+    font-size: var(--text-caption);
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.move-tool > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.move-tool svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.move-tool:active { background: var(--mint-wash); }
+
+.move-tool.is-featured {
+    background: var(--gold-wash);
+    box-shadow: inset 0 0 0 1.5px var(--gold-bright);
+    color: var(--gold-ink);
+}
+
+.move-tool.is-featured:active { background: var(--gold-wash); filter: brightness(0.96); }
+
+.move-tool .move-tool-count {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--r-chip);
+    background: var(--gold-bright);
+    color: var(--forest-deep);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 18px;
+}
+
+.moves-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--s2);
+}
+
+.moves-grid > .btn {
+    flex-direction: column;
+    text-wrap: balance;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    min-height: 64px;
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r-group);
+    text-align: left;
+    font-size: var(--text-sub);
+    background: var(--note);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--rule);
+}
+
+.moves-grid > .btn:active:not(:disabled) { background: var(--mint-wash); }
+
+.moves-grid > .btn small {
+    font-size: var(--text-caption);
+    font-weight: 500;
+    color: var(--ink-3);
+}
+
+.moves-grid > .btn.is-featured {
+    background: var(--mint-wash);
+    box-shadow: inset 0 0 0 1.5px var(--jade);
+    color: var(--forest);
+}
+
+/* Host controls live apart from turn actions so they can't be hit by accident */
+.host-panel {
+    margin-top: var(--s8);
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    border: 1px dashed var(--rule-strong);
+}
+
+.host-panel h3 {
+    margin-bottom: var(--s3);
+    font-size: var(--text-sub);
+    font-weight: 650;
+}
+
+.host-panel .host-actions {
+    display: flex;
+    gap: var(--s2);
+}
+
+.host-panel .host-actions .btn { flex: 1; }
+
+/* ── 12. Game: players and portfolio ───────────────────────────── */
+
+/* One list: your deeds first, then each player's swatches and cash; a row opens to its deeds */
+.seat-list { margin-top: var(--s4); }
+
+.seat { border-top: 1px solid var(--rule); }
+.seat:first-child { border-top: 0; }
+
+.seat-row {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    width: 100%;
+    min-height: 52px;
+    padding: var(--s2) var(--s4);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+button.seat-row { cursor: pointer; }
+button.seat-row:active { background: var(--paper-deep); }
+
+.seat.is-turn > .seat-row { box-shadow: inset 4px 0 0 var(--jade); }
+.seat.is-out > .seat-row { opacity: 0.6; }
+
+.seat-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    font-size: var(--text-sub);
+    font-weight: 650;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.seat-swatches {
+    flex: 1;
+    /* Room for two swatches in a row, even beside a badge on a 320px phone */
+    min-width: 23px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+}
+
+.seat-swatches i {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--property-color, var(--rule-strong));
+}
+
+.seat.is-me .seat-name { flex-shrink: 0; }
+
+.seat-cash {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.seat-cash.is-negative { color: var(--danger); }
+
+.seat-chevron {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    color: var(--ink-3);
+    transition: transform var(--dur) var(--ease-out);
+}
+
+.seat.is-open .seat-chevron { transform: rotate(180deg); }
+
+/* Deed lines: a colour band, the name, Set or n/3, the rent it charges now */
+.seat-deeds {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--rule);
+}
+
+.deed-line {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 40px;
+    padding: 0 var(--s4) 0 calc(var(--s4) + 6px);
+    border-top: 1px solid var(--rule);
+    font-size: var(--text-sub);
+}
+
+.deed-line:first-child { border-top: 0; }
+
+.deed-line::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    background: var(--property-color, var(--rule-strong));
+}
+
+.deed-line-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.deed-line-set {
+    font-size: var(--text-caption);
+    font-weight: 600;
+    color: var(--ink-3);
+}
+
+.deed-line-rent {
+    min-width: 2.5em;
+    font-weight: 650;
+    color: var(--ink-2);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.development-icons { display: inline-flex; align-items: flex-end; gap: 2px; }
+
+.house-pip,
+.hotel-pip,
+.empty-house-pip {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    background: var(--emerald);
+    clip-path: polygon(50% 0, 100% 45%, 100% 100%, 0 100%, 0 45%);
+}
+
+.hotel-pip { width: 18px; height: 12px; background: var(--danger); }
+.empty-house-pip { background: var(--rule-strong); opacity: 0.5; }
+.building-na { display: none; }
+
+/* Full log */
+.game-log {
+    display: flex;
+    flex-direction: column;
+    background: var(--note);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-group);
+    overflow: hidden;
+}
+
+.log-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    border-top: 1px solid var(--rule);
+    font-size: var(--text-sub);
+}
+
+.log-entry:first-child { border-top: 0; }
+
+/* Category icon: one line drawing per row (dice, card, purchase, rent ...) in a small disc. */
+.log-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--paper);
+    color: var(--emerald);
+}
+
+.log-icon svg { width: 18px; height: 18px; }
+.log-cat-bankrupt .log-icon { background: var(--danger-wash); color: var(--danger); }
+.log-cat-payment .log-icon,
+.log-cat-go .log-icon { background: var(--gold-wash); color: var(--gold); }
+
+.log-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.log-meta {
+    display: flex;
+    align-items: baseline;
+    gap: var(--s2);
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+}
+
+.log-tag {
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.log-time {
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+}
+
+.log-message {
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+
+.log-amount {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Turn heading: the rows under it happened during that player's turn. */
+.log-turn {
+    padding: var(--s2) var(--s4);
+    border-top: 1px solid var(--rule);
+    background: var(--paper-deep);
+    color: var(--ink-2);
+    font-size: var(--text-caption);
+    font-weight: 700;
+}
+
+.log-turn:first-child { border-top: 0; }
+.log-turn + .log-entry { border-top: 0; }
+
+.log-empty { padding: var(--s4); }
+
+/* Search above the log: filters as you type */
+.log-search {
+    position: relative;
+    margin: var(--s3) 0 var(--s2);
+}
+
+.log-search svg {
+    position: absolute;
+    left: var(--s3);
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    color: var(--ink-3);
+    pointer-events: none;
+}
+
+.log-search input { padding-left: calc(var(--s3) + 26px); }
+
+/* A row of filter chips that scrolls sideways on phones instead of wrapping */
+.chip-row {
+    display: flex;
+    gap: var(--s2);
+    margin: 0 calc(var(--s4) * -1) var(--s3);
+    padding: 2px var(--s4) var(--s1);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.chip-row::-webkit-scrollbar { display: none; }
+
+.chip-option {
+    flex: none;
+    min-height: 36px;
+    padding: 0 var(--s4);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-chip);
+    background: var(--deed);
+    color: var(--ink-2);
+    font-size: var(--text-footnote);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.chip-option[aria-pressed="true"] {
+    border-color: var(--forest);
+    background: var(--forest);
+    color: var(--on-dark);
+}
+
+.link-btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--emerald);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+#full-game-log {
+    max-height: none !important;
+}
+
+/* ── 13. Market tab ────────────────────────────────────────────── */
+
+.transaction-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+}
+
+.transaction-side {
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.transaction-side h3 {
+    font-size: var(--text-sub);
+    font-weight: 700;
+    margin-bottom: var(--s3);
+}
+
+.transaction-side .form-group:last-of-type { margin-bottom: var(--s3); }
+
+.trade-swap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: calc(var(--s3) * -1) 0;
+    z-index: 1;
+}
+
+.trade-swap-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--tap);
+    height: var(--tap);
+    border-radius: 50%;
+    background: var(--deed);
+    border: 1px solid var(--rule-strong);
+    color: var(--emerald);
+    cursor: pointer;
+    transform: rotate(90deg);
+}
+
+.trade-swap-btn:hover { background: var(--mint-wash); }
+
+@media (min-width: 900px) {
+    .trade-swap-btn { transform: none; }
+}
+
+.market-submit {
+    margin-top: var(--s3);
+}
+
+.market-submit .btn { width: 100%; }
+
+/* Segmented control: in-page tabs (Market panes). Two by two on phones, one row when there is room. */
+.segmented {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin: var(--s3) 0 var(--s4);
+    padding: 4px;
+    border-radius: var(--r-control);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.segmented-option {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px var(--s2);
+    border: 0;
+    border-radius: calc(var(--r-control) - 4px);
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-footnote);
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+}
+
+.segmented-option[aria-selected="true"] {
+    background: var(--forest);
+    color: var(--on-dark);
+}
+
+.segmented-option:focus-visible {
+    outline: 2px solid var(--emerald);
+    outline-offset: 2px;
+}
+
+.segmented-count {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: var(--r-chip);
+    background: var(--mint-wash);
+    color: var(--forest);
+    font-size: var(--text-caption);
+    font-weight: 700;
+    line-height: 20px;
+}
+
+.segmented-count[hidden] { display: none; }
+
+@media (min-width: 480px) {
+    .segmented { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* The Market has three panes, always one row */
+.market-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Deals: open offers, then past deals with their filter beside the heading */
+.deals-past-heading { margin-top: var(--s6); align-items: center; }
+.deals-past-heading .past-trades-filter { margin: 0; }
+.deals-past-heading select { min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-size: var(--text-footnote); }
+
+.trade-offers-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+}
+
+.trade-offers-list > .empty-state {
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    border: 1px dashed var(--rule-strong);
+    text-align: center;
+}
+
+.trade-offer-card {
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.trade-offer-card.trade-offer-expired { opacity: 0.7; }
+
+/* Countering an offer: above the trade form while it holds that offer's terms */
+.trade-counter-banner {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--s2);
+    margin-bottom: var(--s3);
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r-group);
+    background: var(--mint-wash);
+    color: var(--forest);
+    font-size: var(--text-sub);
+    font-weight: 600;
+}
+
+.trade-counter-banner[hidden] { display: none; }
+
+.trade-history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+}
+
+.trade-history-card .trade-offer-meta { margin-top: 2px; }
+
+.trade-history-more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+    text-align: center;
+}
+
+.past-trades-filter { margin-bottom: var(--s3); }
+
+.trade-offer-header {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.trade-offer-meta {
+    display: flex;
+    gap: var(--s3);
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+}
+
+.trade-offer-sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s3);
+    margin-top: var(--s3);
+}
+
+.trade-offer-sides > div {
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    background: var(--paper);
+}
+
+.trade-offer-sides h4 {
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+    margin-bottom: 4px;
+}
+
+.trade-offer-sides ul {
+    list-style: none;
+    padding: 0;
+    font-size: var(--text-sub);
+    font-weight: 600;
+}
+
+/* Trade assets: properties read as deed strips, cash/cards/shares as plain chips */
+.trade-asset-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.trade-asset-tag {
+    --property-color: var(--rule-strong);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 6px 10px 6px 14px;
+    border-radius: var(--r-deed);
+    background: var(--note);
+    border: 1px solid var(--rule);
+    overflow: hidden;
+}
+
+.trade-asset-tag::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 5px;
+    background: var(--property-color);
+}
+
+.trade-asset-tag.cash,
+.trade-asset-tag.card,
+.trade-asset-tag.shares { --property-color: transparent; padding-left: 10px; }
+
+.trade-asset-tag.cash .trade-asset-name {
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+.trade-asset-name {
+    font-size: var(--text-sub);
+    font-weight: 650;
+    line-height: 1.25;
+    color: var(--ink);
+}
+
+.trade-asset-group {
+    font-size: var(--text-caption);
+    font-weight: 500;
+    color: var(--ink-3);
+}
+
+.property-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 8px;
+    border-radius: 2px;
+    background: var(--property-color);
+    vertical-align: 0;
+}
+
+.asset-shares .trade-share-input,
+.asset-shares .trade-new-shares-input {
+    width: 76px;
+    min-height: 40px;
+    flex-shrink: 0;
+    padding: 0 var(--s2);
+    text-align: center;
+    font-family: var(--font-money);
+    font-weight: 700;
+}
+
+.trade-share-pct {
+    font-size: var(--text-footnote);
+    font-weight: 650;
+    color: var(--emerald);
+    white-space: nowrap;
+}
+
+/* Property-for-shares: where a side's properties go */
+.trade-destination:empty { display: none; }
+
+.trade-destination {
+    display: grid;
+    gap: var(--s2);
+    margin-top: var(--s3);
+}
+
+.trade-destination-title {
+    font-size: var(--text-sub);
+    font-weight: 650;
+}
+
+.trade-destination-option {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s3);
+    min-height: var(--tap);
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    border: 1.5px solid var(--rule);
+    background: var(--note);
+    cursor: pointer;
+}
+
+.trade-destination-option:has(input:checked) {
+    border-color: var(--jade);
+    background: var(--mint-wash);
+}
+
+.trade-destination-option input {
+    width: 20px;
+    height: 20px;
+    margin-top: 1px;
+    flex-shrink: 0;
+    accent-color: var(--emerald);
+}
+
+.trade-destination-option span { display: grid; gap: 2px; font-size: var(--text-sub); }
+.trade-destination-option small { font-size: var(--text-caption); color: var(--ink-3); }
+
+.trade-preview {
+    margin-top: var(--s3);
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1.5px solid var(--jade);
+}
+
+.trade-preview h4 { margin-bottom: var(--s2); font-size: var(--text-sub); }
+
+.share-deal-summary { display: grid; gap: var(--s2); }
+
+.share-deal-sentence {
+    font-size: var(--text-body);
+    font-weight: 650;
+    color: var(--forest);
+}
+
+.share-deal-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sub);
+}
+
+.share-deal-table td {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--rule);
+    color: var(--ink-2);
+}
+
+.share-deal-table td:last-child {
+    text-align: right;
+    font-family: var(--font-money);
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+.share-deal-table td.up { color: var(--emerald); }
+.share-deal-table td.down { color: var(--danger); }
+
+.share-deal-warning {
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-control);
+    background: var(--gold-wash);
+    color: var(--gold-ink);
+    font-size: var(--text-footnote);
+}
+
+.share-deal-even {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--text-footnote);
+    color: var(--ink-2);
+}
+
+.offer-property-for-shares {
+    display: grid;
+    gap: 4px;
+    margin-top: var(--s3);
+}
+
+.offer-property-for-shares small { font-size: var(--text-caption); color: var(--ink-3); }
+
+/* Accept, Counter and Decline share a row, and wrap on the narrowest phones */
+.trade-offer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin-top: var(--s3);
+}
+
+.trade-offer-actions .btn { flex: 1 1 auto; }
+
+.trade-offer-card > .empty-state {
+    margin-top: var(--s3);
+    font-size: var(--text-footnote);
+}
+
+/* Market > Rule proposals: house rules, the open vote, the proposal form */
+.rule-proposals {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
+}
+
+.rule-card {
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.rule-card.is-open { border-color: var(--emerald); }
+
+.rule-card-head h4 {
+    margin: 0 0 var(--s2);
+    font-size: var(--text-sub);
+}
+
+.house-rules { margin: 0; }
+
+.house-rule {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    padding: var(--s2) 0;
+    border-top: 1px solid var(--rule);
+}
+
+.house-rule:first-child { border-top: 0; }
+.house-rule dt { color: var(--ink-2); font-size: var(--text-footnote); }
+
+.house-rule dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--s2);
+    margin: 0;
+    font-weight: 700;
+}
+
+.rule-sentence {
+    margin: 0;
+    font-size: var(--text-body);
+    line-height: 1.45;
+}
+
+.rule-sentence strong { color: var(--forest); }
+
+.rule-tally {
+    margin: var(--s3) 0 var(--s2);
+    font-size: var(--text-footnote);
+    font-weight: 700;
+}
+
+.rule-note {
+    margin: var(--s2) 0 0;
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+}
+
+.rule-note.is-warning {
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-control);
+    background: var(--gold-wash);
+    color: var(--gold-ink);
+}
+
+.rule-centered { text-align: center; }
+.rule-propose-btn { width: 100%; }
+
+.rule-voters {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.rule-voter {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--text-footnote);
+}
+
+.rule-voter .avatar { width: 28px; height: 28px; font-size: 11px; }
+.rule-voter-name { flex: 1 1 auto; min-width: 0; }
+.rule-voter.is-out { color: var(--ink-3); }
+.rule-voter.is-out .rule-voter-name { text-decoration: line-through; }
+.rule-voter.is-out .avatar { filter: grayscale(1); opacity: 0.5; }
+
+/* A player's answer: yes, no, not yet (an empty dashed ring), or no vote (bankrupt) */
+.vote-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    font-size: var(--text-footnote);
+    font-weight: 800;
+}
+
+.vote-mark.is-yes { background: var(--emerald); color: var(--on-dark); }
+.vote-mark.is-no { background: var(--danger); color: var(--on-dark); }
+.vote-mark.is-wait { border: 2px dashed var(--rule-strong); }
+.vote-mark.is-out { background: var(--rule); color: var(--ink-3); }
+
+.rule-choices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin: 0 0 var(--s3);
+    padding: 0;
+    border: 0;
+}
+
+.rule-choice {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    border: 1px solid var(--rule-strong);
+    background: var(--note);
+    cursor: pointer;
+}
+
+.rule-choice:has(input:checked) { border-color: var(--emerald); background: var(--mint-wash); }
+.rule-choice span { display: flex; flex-direction: column; }
+.rule-choice small { color: var(--ink-3); font-size: var(--text-caption); }
+
+.rule-stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+}
+
+.rule-stepper input { flex: 1 1 auto; min-width: 0; text-align: center; }
+.rule-stepper .btn { flex: 0 0 48px; min-height: 44px; padding: 0; font-size: var(--text-title3); }
+
+.rule-history {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-footnote);
+}
+
+.rule-history li {
+    display: flex;
+    flex-direction: column;
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.rule-history small { color: var(--ink-3); font-size: var(--text-caption); }
+
+.payment-panel {
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.payment-panel .btn { width: 100%; }
+
+/* ── 14. Board tab ─────────────────────────────────────────────── */
+
+/*
+ * A square board that fits the screen (rendered by renderBoard in board.js).
+ * Everything inside scales with --u, one edge square's width. The set colour is
+ * only ever the band; ownership is the owner tag; buildings are a green house
+ * with the count or a red hotel.
+ */
+.board-view {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s4);
+    padding-top: var(--s2);
+}
+
+.board-frame {
+    --u: calc(100cqi / 12);
+    position: relative;
+    container-type: inline-size;
+    display: grid;
+    grid-template-columns: 1.5fr repeat(9, 1fr) 1.5fr;
+    grid-template-rows: 1.5fr repeat(9, 1fr) 1.5fr;
+    gap: 1px;
+    width: 100%;
+    aspect-ratio: 1;
+    padding: 3px;
+    border-radius: var(--r-group);
+    background: var(--forest);
+    box-shadow: 0 12px 32px rgba(18, 38, 28, 0.14);
+}
+
+.board-cell {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: var(--note);
+    color: var(--ink);
+    font: inherit;
+    overflow: hidden;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.board-cell.is-focused { outline: 2px solid var(--gold-bright); outline-offset: -2px; z-index: 1; }
+.board-cell:focus-visible { outline: 2px solid var(--jade); outline-offset: -2px; z-index: 1; }
+
+.board-cell.corner-20 { border-top-left-radius: 11px; }
+.board-cell.corner-30 { border-top-right-radius: 11px; }
+.board-cell.corner-10 { border-bottom-left-radius: 11px; }
+.board-cell.corner-0 { border-bottom-right-radius: 11px; }
+
+/* Text stays upright on every side; the band faces the centre */
+.board-cell.edge-bottom { flex-direction: column; }
+.board-cell.edge-top { flex-direction: column-reverse; }
+.board-cell.edge-left { flex-direction: row-reverse; }
+.board-cell.edge-right { flex-direction: row; }
+
+.board-set-band { flex: none; background: var(--set-color); }
+.edge-bottom .board-set-band,
+.edge-top .board-set-band { height: calc(var(--u) * 0.24); }
+.edge-left .board-set-band,
+.edge-right .board-set-band { width: calc(var(--u) * 0.24); }
+
+.board-cell-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 2px 3px;
+    text-align: center;
+}
+
+.board-cell-name {
+    font-size: clamp(10px, calc(var(--u) * 0.2), 15px);
+    font-weight: 600;
+    line-height: 1.12;
+    hyphens: manual;
+}
+
+.board-price {
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+    font-size: clamp(10px, calc(var(--u) * 0.18), 14px);
+    font-weight: 600;
+    color: var(--ink-3);
+}
+
+.board-price.is-tax { color: var(--danger); }
+
+.board-glyph { width: calc(var(--u) * 0.4); height: calc(var(--u) * 0.4); flex: none; color: var(--ink-3); }
+
+.board-cell.type-chance { background: var(--gold-wash); }
+.board-cell.type-chance .board-glyph { color: var(--gold); }
+.board-cell.type-community-chest { background: var(--info-wash); }
+.board-cell.type-community-chest .board-glyph { color: var(--info); }
+
+/* Owner tag: squared off so it never reads as a round player token */
+.board-owner-tag {
+    --owner-color: var(--ink-3);
+    display: inline-block;
+    max-width: 100%;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--owner-color);
+    color: var(--on-dark);
+    font-size: clamp(8px, calc(var(--u) * 0.17), 12px);
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.board-house,
+.board-hotel {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    color: var(--on-dark);
+    font-size: clamp(8px, calc(var(--u) * 0.17), 12px);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.board-house {
+    width: clamp(15px, calc(var(--u) * 0.3), 22px);
+    height: clamp(14px, calc(var(--u) * 0.28), 20px);
+    padding-top: 0.3em;
+    background: var(--emerald);
+    clip-path: polygon(50% 0, 100% 42%, 100% 100%, 0 100%, 0 42%);
+}
+
+.board-hotel { padding: 2px 5px; border-radius: 3px; background: var(--danger); }
+
+/* Corners */
+.board-cell.is-corner { flex-direction: column; align-items: center; justify-content: center; padding: 4px; text-align: center; }
+.board-corner-title {
+    font-family: var(--font-money);
+    font-weight: 700;
+    font-size: clamp(10px, calc(var(--u) * 0.24), 18px);
+    line-height: 1.05;
+    color: var(--forest);
+}
+.board-corner-note { margin-top: 2px; font-size: clamp(9px, calc(var(--u) * 0.15), 12px); color: var(--ink-3); }
+.board-cell.corner-0,
+.board-cell.corner-20 { background: var(--mint-wash); }
+.board-cell.corner-0 .board-corner-title { font-size: clamp(16px, calc(var(--u) * 0.46), 34px); }
+.board-cell.corner-30 { background: var(--danger-wash); }
+.board-cell.corner-30 .board-corner-title { color: var(--danger); }
+.board-cell.corner-10 { justify-content: flex-end; align-items: flex-start; background: var(--paper); }
+.board-cell.corner-10 .board-corner-note { margin: 0; text-align: left; }
+
+.board-jail-cell {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    padding-top: 3px;
+    width: 66%;
+    height: 66%;
+    border-left: 2px solid var(--ink-3);
+    border-bottom: 2px solid var(--ink-3);
+    border-bottom-left-radius: 6px;
+    background:
+        repeating-linear-gradient(90deg, transparent 0 calc(var(--u) * 0.16), rgba(18, 38, 28, 0.16) calc(var(--u) * 0.16) calc(var(--u) * 0.2)),
+        var(--paper-deep);
+}
+
+/* Tokens: their own layer, so they can step from square to square */
+.board-tokens { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+
+.board-token {
+    position: absolute;
+    left: calc(var(--x) + var(--dx) * var(--u));
+    top: calc(var(--y) + var(--dy) * var(--u));
+    display: grid;
+    place-items: center;
+    width: max(18px, calc(var(--u) * 0.5));
+    height: max(18px, calc(var(--u) * 0.5));
+    border-radius: 50%;
+    background: var(--token-color);
+    color: var(--on-dark);
+    font-size: clamp(8px, calc(var(--u) * 0.17), 13px);
+    font-weight: 700;
+    box-shadow: 0 0 0 2px var(--note), 0 2px 6px rgba(0, 0, 0, 0.3);
+    transform: translate(-50%, -50%);
+    transition: left 160ms var(--ease-out), top 160ms var(--ease-out);
+}
+
+.board-token.is-moving { z-index: 1; --dx: 0; --dy: 0; }
+
+.board-token.is-turn::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border: 2px solid var(--token-color);
+    border-radius: 50%;
+    animation: board-token-pulse 1.6s ease-out infinite;
+}
+
+@keyframes board-token-pulse {
+    from { opacity: 0.9; transform: scale(0.8); }
+    to { opacity: 0; transform: scale(1.35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .board-token { transition: none; }
+    .board-token.is-turn::before { animation: none; opacity: 0.6; }
+}
+
+/* Centre: whose turn, then the square in focus */
+.board-centre {
+    grid-row: 2 / 11;
+    grid-column: 2 / 11;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: calc(var(--u) * 0.22);
+    min-height: 0;
+    padding: calc(var(--u) * 0.3);
+    overflow: hidden;
+    background: var(--guilloche), var(--paper);
+}
+
+.board-turn {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r-group);
+    background: var(--banknote);
+    color: var(--on-dark);
+}
+
+.board-turn-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.board-turn-label { font-size: var(--text-caption); color: var(--mint); }
+.board-turn-name { font-family: var(--font-money); font-size: var(--text-title2); line-height: 1.1; }
+.board-turn .die-face { width: 40px; height: 40px; }
+.board-turn .btn { flex: none; }
+
+.board-focus { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+
+.board-focus-name {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    font-family: var(--font-money);
+    font-size: var(--text-title2);
+    line-height: 1.15;
+}
+
+.board-focus-swatch { width: 14px; height: 14px; flex: none; border-radius: 3px; background: var(--set-color); }
+.board-focus-facts { font-size: var(--text-sub); color: var(--ink-2); }
+
+.board-card {
+    max-width: 34em;
+    margin: 0 auto;
+    font-size: var(--text-footnote);
+    font-style: italic;
+    color: var(--ink-3);
+    text-align: center;
+}
+
+/* Players and recent events */
+.board-side { display: flex; flex-direction: column; gap: var(--s4); }
+.board-side-title { margin: 0 var(--s1) var(--s2); font-size: var(--text-sub); font-weight: 700; color: var(--ink-2); }
+
+.board-players { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.board-player {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: var(--s2);
+    align-items: center;
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-control);
+    background: var(--note);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.board-player.is-turn { border-color: var(--emerald); box-shadow: inset 0 0 0 1px var(--emerald); }
+.board-player.is-bankrupt { opacity: 0.55; }
+.board-player .avatar { grid-row: 1 / 3; width: 28px; height: 28px; font-size: 11px; }
+.board-player-name { overflow: hidden; font-size: var(--text-footnote); font-weight: 650; white-space: nowrap; text-overflow: ellipsis; }
+.board-player-name em { font-style: normal; font-size: var(--text-caption); color: var(--emerald); }
+.board-player-cash { font-family: var(--font-money); font-size: var(--text-footnote); font-weight: 700; font-variant-numeric: lining-nums proportional-nums; }
+.board-player-where { grid-column: 2 / 4; overflow: hidden; font-size: var(--text-caption); color: var(--ink-3); white-space: nowrap; text-overflow: ellipsis; }
+.board-player-where.is-jail { color: var(--danger); font-weight: 600; }
+
+.board-legend {
+    --u: 60px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px var(--s3);
+    margin: var(--s3) var(--s1) 0;
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+}
+
+.board-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.board-legend .board-owner-tag { --owner-color: var(--ink-2); font-size: 11px; }
+.board-legend .board-house,
+.board-legend .board-hotel { font-size: 11px; }
+.board-legend .board-house { width: 18px; height: 17px; }
+.board-legend-band { width: 18px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--danger) 0 33%, var(--gold-bright) 33% 66%, var(--info) 66%); }
+
+.board-events-panel { display: none; }
+
+.board-events { margin: 0; padding: 0 var(--s3); list-style: none; border: 1px solid var(--rule); border-radius: var(--r-group); background: var(--note); }
+.board-events li { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--rule); font-size: var(--text-footnote); }
+.board-events li:first-child { border-top: 0; }
+.board-events .log-icon { width: 26px; height: 26px; }
+.board-events .log-icon svg { width: 15px; height: 15px; }
+.board-event-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.board-events time { font-size: var(--text-caption); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* Phones: squares are too small for names, so a tap shows a square in the centre */
+@media (max-width: 899px) {
+    .board-cell-name { display: none; }
+    .board-cell-body { gap: 2px; padding: 1px; }
+    .board-price { font-size: 9px; }
+    .board-cell.type-railroad .board-price,
+    .board-cell.type-utility .board-price { display: none; }
+    .board-glyph { width: 13px; height: 13px; }
+    .board-cell .board-owner-tag { padding: 0 2px; font-size: 8.5px; }
+    .board-corner-title { font-size: 10px; }
+    .board-cell.corner-0 .board-corner-title { font-size: 17px; }
+    .board-corner-note { display: none; }
+
+    .board-centre { gap: 6px; padding: var(--s2); }
+    .board-turn { gap: var(--s2); padding: var(--s2) 10px; }
+    .board-turn-label { font-size: 11px; }
+    .board-turn-name { font-size: var(--text-body); }
+    .board-turn .die-face { width: 26px; height: 26px; padding: 4px; }
+    .board-turn .die-face i.pip { width: 4px; height: 4px; }
+    .board-turn .btn { min-height: 36px; padding: 0 var(--s3); font-size: var(--text-footnote); }
+    .board-focus-name { font-size: var(--text-title3); }
+    .board-focus-facts { font-size: var(--text-footnote); }
+    .board-card { font-size: var(--text-caption); }
+}
+
+@media (max-width: 359px) {
+    .board-players { grid-template-columns: 1fr; }
+}
+
+/* ── 15. Sheet contents ────────────────────────────────────────── */
+
+.property-grid { margin-bottom: var(--s4); }
+
+.property-card {
+    position: relative;
+    padding: var(--s6) var(--s4) var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+    text-align: center;
+    overflow: hidden;
+}
+
+.property-color {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 14px;
+}
+
+.property-name {
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    font-weight: 700;
+}
+
+.property-price {
+    margin-top: var(--s1);
+    font-family: var(--font-money);
+    font-size: var(--text-title1);
+    font-weight: 800;
+    color: var(--forest);
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+/* Corporations sheet: a list of summary cards, then one corporation's detail.
+   Phones show the detail's panels one tab at a time; from 720px the sheet
+   widens and every panel shows, in two columns. */
+.corp-summary-list { display: grid; gap: var(--s3); }
+
+.corp-summary {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    padding: var(--s4);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-group);
+    background: var(--note);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--text-sub);
+    text-align: left;
+    cursor: pointer;
+}
+
+.corp-summary:active { transform: scale(0.97); background: var(--mint-wash); }
+.corp-summary:focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
+
+.corp-summary-head { display: flex; align-items: center; gap: var(--s2); }
+
+.corp-ticker {
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    font-weight: 700;
+    color: var(--forest);
+}
+
+.corp-summary-price {
+    margin-left: auto;
+    font-family: var(--font-money);
+    font-size: var(--text-title3);
+    font-weight: 700;
+    font-variant-numeric: lining-nums proportional-nums;
+    text-align: right;
+    line-height: 1.1;
+}
+
+.corp-summary-price small {
+    display: inline;
+    margin-right: 4px;
+    font-family: var(--font-ui);
+    font-size: var(--text-caption);
+    font-weight: 500;
+    color: var(--ink-3);
+}
+
+.corp-summary-role { font-size: var(--text-footnote); color: var(--ink-3); }
+
+.corp-summary-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--s3);
+    font-size: var(--text-footnote);
+    color: var(--ink-2);
+}
+
+.corp-summary-facts b { color: var(--ink); }
+.corp-summary-facts .is-owed,
+.corp-summary-facts .is-owed b { color: var(--danger); }
+
+.corp-summary-waiting {
+    padding: 6px var(--s3);
+    border-radius: var(--r-control);
+    background: var(--gold-wash);
+    color: var(--gold-ink);
+    font-size: var(--text-footnote);
+    font-weight: 600;
+}
+
+/* Ownership: one segment per shareholder, in their player colour */
+.corp-owners-bar {
+    display: flex;
+    height: 8px;
+    overflow: hidden;
+    border-radius: var(--r-chip);
+    background: var(--paper-deep);
+}
+
+.corp-owners-bar span {
+    flex: 0 0 var(--owner-share);
+    background: var(--owner-color);
+}
+
+.corp-back {
+    padding: var(--s1) 0;
+    border: 0;
+    background: none;
+    color: var(--emerald);
+    font: inherit;
+    font-size: var(--text-footnote);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.corp-detail-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--s3);
+    margin-top: var(--s1);
+}
+
+.corp-detail-title {
+    font-family: var(--font-money);
+    font-size: var(--text-title2);
+    color: var(--forest);
+    line-height: 1.15;
+}
+
+.corp-detail-title span {
+    font-family: var(--font-ui);
+    font-size: var(--text-footnote);
+    font-weight: 500;
+    color: var(--ink-3);
+}
+
+/* Ticker plate: the 1% price, its line so far, and what the company is worth */
+.corp-ticker-plate {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+    margin-top: var(--s4);
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r-group);
+    background: var(--banknote);
+    color: var(--on-dark);
+}
+
+.corp-price {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+}
+
+.corp-price-label { font-size: var(--text-footnote); color: var(--mint); font-weight: 600; }
+
+.corp-price-value {
+    font-family: var(--font-money);
+    font-size: var(--text-title2);
+    font-variant-numeric: lining-nums proportional-nums;
+    line-height: 1;
+}
+
+.corp-worth { font-size: var(--text-footnote); color: color-mix(in srgb, var(--mint-wash) 80%, transparent); }
+.corp-worth b { font-family: var(--font-money); color: var(--on-dark); }
+
+.sparkline {
+    width: 72px;
+    height: 22px;
+    overflow: visible;
+}
+
+.sparkline polyline {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.corp-ticker-plate .sparkline.is-up { color: var(--mint); }
+.corp-ticker-plate .sparkline.is-down { color: var(--on-dark-danger); }
+.corp-ticker-plate .sparkline.is-flat { color: color-mix(in srgb, var(--mint-wash) 55%, transparent); }
+.corp-summary-price .sparkline { display: block; width: 56px; height: 16px; margin: 2px 0 0 auto; }
+.corp-summary-price .sparkline.is-up { color: var(--jade); }
+.corp-summary-price .sparkline.is-down { color: var(--danger); }
+.corp-summary-price .sparkline.is-flat { color: var(--rule-strong); }
+
+.corp-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s2);
+    margin-top: var(--s2);
+}
+
+.corp-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: var(--s2) var(--s3);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-control);
+    background: var(--note);
+}
+
+.stat-label {
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+}
+
+.corp-stat-value {
+    font-family: var(--font-money);
+    font-size: var(--text-body);
+    font-weight: 700;
+    font-variant-numeric: lining-nums proportional-nums;
+    white-space: nowrap;
+}
+
+.corp-stat.is-owed .corp-stat-value { color: var(--danger); }
+
+.corp-tabs { grid-template-columns: repeat(4, 1fr); }
+.corp-tabs .segmented-option { padding: 4px 2px; }
+
+.corp-detail [data-corp-panel] { display: none; }
+.corp-detail[data-corp-tab="overview"] [data-corp-panel="overview"],
+.corp-detail[data-corp-tab="owners"] [data-corp-panel="owners"],
+.corp-detail[data-corp-tab="assets"] [data-corp-panel="assets"],
+.corp-detail[data-corp-tab="debt"] [data-corp-panel="debt"] { display: block; }
+
+.corp-panel { font-size: var(--text-sub); color: var(--ink-2); }
+.corp-panel h4 { margin: var(--s4) 0 var(--s2); color: var(--ink); }
+.corp-panel > :first-child,
+.corp-panel > :first-child > h4:first-child { margin-top: 0; }
+
+.corp-heading-note { font-size: var(--text-footnote); font-weight: 500; color: var(--ink-3); }
+
+.corp-hint { margin-top: var(--s2); font-size: var(--text-footnote); color: var(--ink-3); }
+
+.corp-panel small { display: block; margin-top: var(--s2); font-size: var(--text-caption); color: var(--ink-3); }
+.corp-panel .btn small,
+.corp-panel .policy-option small { margin-top: 0; }
+
+.corp-moves { margin-top: var(--s2); }
+
+/* Rent policy: the current policy is the selected half; the other half switches */
+.policy-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+    padding: 3px;
+    border-radius: var(--r-control);
+    background: var(--paper-deep);
+}
+
+.policy-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    padding: var(--s2);
+    border: 0;
+    border-radius: calc(var(--r-control) - 3px);
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: var(--text-footnote);
+    font-weight: 700;
+    text-align: center;
+}
+
+.policy-option small { font-size: var(--text-caption); font-weight: 500; color: var(--ink-3); }
+
+.policy-option.is-current {
+    background: var(--forest);
+    color: var(--on-dark);
+}
+
+.policy-option.is-current small { color: var(--mint); }
+
+button.policy-option { cursor: pointer; box-shadow: inset 0 0 0 1.5px var(--jade); color: var(--emerald); }
+button.policy-option:disabled { box-shadow: none; color: var(--ink-3); cursor: default; }
+button.policy-option:active:not(:disabled) { background: var(--mint-wash); }
+
+.corp-rent-policy > p { margin-top: var(--s2); }
+.corp-rent-policy .share-deal-warning { margin-top: var(--s2); }
+
+.corp-owners-bar + .corp-owner-list { margin-top: var(--s2); }
+.corp-owner-list,
+.corp-debt-list { padding: 0; list-style: none; }
+
+.corp-panel .chairman-governance { margin-top: var(--s4); }
+
+.corp-owner-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s2);
+    padding: 6px 0;
+    border-top: 1px solid var(--rule);
+    color: var(--ink);
+}
+
+.corp-owner-row:first-child { border-top: 0; }
+.corp-owner-row small { display: inline; margin: 0; }
+
+.corp-owner-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 3px;
+    background: var(--owner-color);
+}
+
+.corp-debt-list li { padding: 6px 0; border-top: 1px solid var(--rule); }
+.corp-debt-list li:first-child { border-top: 0; }
+
+@media (min-width: 720px) {
+    .modal-content.corp-sheet.is-detail { max-width: 920px; }
+    .corp-summary-list { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+    .modal-content.corp-sheet:not(.is-detail) { max-width: 720px; }
+    .corp-stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
+    .corp-tabs { display: none; }
+    .corp-panel-move { display: none; }
+    .corp-detail-cols {
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        gap: var(--s3);
+        align-items: start;
+        margin-top: var(--s4);
+    }
+    .corp-col { display: grid; gap: var(--s3); }
+    .corp-detail [data-corp-panel] {
+        display: block;
+        padding: var(--s4);
+        border: 1px solid var(--rule);
+        border-radius: var(--r-group);
+        background: var(--note);
+    }
+}
+
+/* Corporation assets: one block per colour group, in board order */
+.corp-asset-groups { display: grid; gap: var(--s2); margin-top: 4px; }
+
+.corp-asset-group {
+    --property-color: var(--rule-strong);
+    padding: 6px 10px 6px 14px;
+    border-radius: var(--r-deed);
+    border: 1px solid var(--rule);
+    border-left: 5px solid var(--property-color);
+    background: var(--paper);
+}
+
+.corp-asset-group-head {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s2);
+    font-size: var(--text-caption);
+    font-weight: 600;
+    color: var(--ink-3);
+}
+
+.corp-asset-set.complete { color: var(--emerald); font-weight: 700; }
+
+.corp-asset-row {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s2);
+    padding-top: 2px;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.corp-asset-value {
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+    color: var(--ink-2);
+}
+
+.corp-asset-row > span:first-child { display: inline-flex; align-items: center; gap: var(--s2); }
+.corp-asset-row .board-house,
+.corp-asset-row .board-hotel { font-size: 11px; }
+.corp-asset-row .board-house { width: 18px; height: 17px; }
+
+.corp-status-warning {
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-control);
+    background: var(--danger-wash);
+    color: var(--danger) !important;
+}
+
+.buy-shares-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+    margin-top: var(--s3) !important;
+    padding: var(--s3) !important;
+    border-radius: var(--r-control) !important;
+    background: var(--mint-wash) !important;
+}
+
+.buy-shares-form label { flex-basis: 100%; font-weight: 600; font-size: var(--text-footnote); }
+.buy-shares-form input { width: 96px !important; margin: 0 !important; }
+.buy-shares-form .btn { flex: 1; min-height: 48px !important; padding: 0 var(--s4) !important; font-size: var(--text-body) !important; }
+
+.chairman-governance {
+    margin-top: var(--s4);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--rule);
+}
+
+.governance-control {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+    margin-top: var(--s2);
+}
+
+.governance-control label { flex-basis: 100%; font-size: var(--text-footnote); font-weight: 600; }
+.governance-control select { flex: 1; min-width: 0; }
+
+/* Corporations sheet: property offers live in Market > Trade proposals; this points there */
+.corp-offer-pointer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+    margin-top: var(--s3);
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-control);
+    background: var(--gold-wash);
+    color: var(--gold-ink);
+    font-size: var(--text-footnote);
+    font-weight: 600;
+}
+
+.corp-offer-pointer .btn { flex: none; }
+
+/* Property offer cards in Trade proposals */
+.offer-kind {
+    font-size: var(--text-caption);
+    font-weight: 700;
+    color: var(--gold);
+}
+
+.offer-verdict {
+    margin-top: var(--s3);
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-control);
+    font-size: var(--text-footnote);
+    line-height: 1.4;
+}
+
+.offer-verdict strong { font-weight: 700; }
+.offer-verdict.is-bad { background: var(--gold-wash); color: var(--gold-ink); }
+.offer-verdict.is-good,
+.offer-verdict.is-fair { background: var(--mint-wash); color: var(--forest); }
+
+.trade-offer-card .share-deal-table,
+.trade-offer-card .share-deal-warning { margin-top: var(--s2); }
+
+.share-deal-table td small {
+    display: block;
+    font-family: var(--font-ui);
+    font-size: var(--text-caption);
+    font-weight: 500;
+    color: var(--ink-3);
+}
+
+.offer-counter {
+    display: grid;
+    gap: var(--s2);
+    margin-top: var(--s3);
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    background: var(--paper);
+}
+
+.offer-counter label {
+    font-size: var(--text-caption);
+    font-weight: 600;
+    color: var(--ink-2);
+}
+
+.offer-counter-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+}
+
+.offer-counter-row input { flex: 1 1 96px; min-width: 0; }
+.offer-counter-row .btn { flex: 1 1 auto; }
+
+.offer-counter-result {
+    font-size: var(--text-footnote);
+    color: var(--ink-2);
+}
+
+.chairman-vote-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+    margin-top: var(--s2);
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    background: var(--paper);
+}
+
+.chairman-vote-row span { display: block; font-size: var(--text-caption); color: var(--ink-3); }
+
+.house-property-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s3);
+    padding: var(--s3) 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: var(--text-sub);
+}
+
+.house-property-row small { display: block; color: var(--ink-3); font-size: var(--text-caption); }
+
+.house-swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border-radius: 2px;
+    vertical-align: middle;
+}
+
+.house-count-control {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    flex-shrink: 0;
+}
+
+.house-count-control .development-icons {
+    min-width: 68px;
+    justify-content: center;
+}
+
+.house-count-control button {
+    width: var(--tap);
+    height: var(--tap);
+    border: 0;
+    border-radius: var(--r-control);
+    background: var(--mint-wash);
+    color: var(--forest);
+    font-size: var(--text-title3);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.house-count-control button:disabled { opacity: 0.35; }
+
+#houseModalTotal {
+    margin: var(--s4) 0 0 !important;
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+.liquidation-summary { color: var(--ink-2); margin-bottom: var(--s3); }
+
+.liquidation-details {
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.liquidation-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--s3) var(--s4);
+    border-top: 1px solid var(--rule);
+    font-size: var(--text-sub);
+}
+
+.liquidation-row:first-child { border-top: 0; }
+.liquidation-row span { font-size: var(--text-caption); color: var(--ink-3); }
+
+.winner-hero {
+    text-align: center;
+    padding: var(--s4) 0 var(--s5);
+}
+
+.winner-hero h2 {
+    font-family: var(--font-money);
+    font-size: var(--text-display);
+    font-weight: 800;
+    color: var(--forest) !important;
+}
+
+.winner-hero p { color: var(--ink-2) !important; margin-top: var(--s2); }
+
+/* Game tab after the game ends: the log and your other games */
+.game-over-actions { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.game-over-actions .btn { flex: 1; }
+
+#finalStandings {
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+    overflow: hidden;
+}
+
+.standings-row {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s3) var(--s4);
+    border-top: 1px solid var(--rule);
+}
+
+.standings-row:first-child { border-top: 0; background: var(--gold-wash); }
+.standings-row .rank { width: 28px; font-family: var(--font-money); font-weight: 700; color: var(--gold); }
+.standings-row .player-name { flex: 1; font-weight: 600; }
+.standings-row .net-worth { font-weight: 700; }
+.standings-row.bankrupt { color: var(--ink-3); }
+
+/* Play on another device */
+.move-device-code {
+    margin: var(--s3) 0;
+    padding: var(--s4);
+    border-radius: var(--r-group);
+    background: var(--note);
+    border: 1px solid var(--rule);
+    font-family: var(--font-money);
+    font-size: var(--text-title1);
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    text-align: center;
+    color: var(--forest);
+    font-variant-numeric: lining-nums proportional-nums;
+}
+
+.move-device-code:empty { display: none; }
+
+#moveDeviceModal .form-group > p:first-child {
+    font-size: var(--text-sub);
+    color: var(--ink-2);
+}
+
+#moveDeviceExpiry { margin-top: var(--s2); font-size: var(--text-footnote); }
+
+/* Merger sheet and vote cards (mergers.js). The value-flow chart is a
+   top-to-bottom Sankey: companies, then the merged company and the cash paid
+   out, then each player. Your own path is drawn stronger. */
+#mergerSheet h4 { margin: var(--s5) 0 var(--s2); font-size: var(--text-sub); }
+.trade-offer-card[data-merger-id] h4 { margin: var(--s4) 0 var(--s1); font-size: var(--text-sub); }
+.trade-offer-card[data-merger-id] .merger-flow-toggle { margin-bottom: var(--s1); }
+#mergerSheet .corp-stats { margin-bottom: var(--s2); }
+#mergerSheet .corp-owners-bar { margin-top: var(--s1); }
+#mergerSheet .corp-owner-list { margin-bottom: var(--s3); }
+.merger-ticker { margin-top: var(--s3); }
+.merger-flow-toggle { margin-top: var(--s3); }
+
+.merger-flow { display: block; width: 100%; height: auto; margin: var(--s3) 0; color: var(--ink-3); }
+.merger-flow .flow-label { font: 600 11px var(--font-ui); fill: var(--ink-2); }
+.merger-flow .flow-node { fill: var(--forest); }
+.merger-flow .flow-node-cash { fill: var(--gold-bright); }
+.merger-flow .flow-stock { fill: var(--forest); opacity: 0.16; }
+.merger-flow .flow-cash { fill: var(--gold-bright); opacity: 0.4; }
+.merger-flow .flow-stock.is-mine { opacity: 0.38; }
+.merger-flow .flow-cash.is-mine { opacity: 0.75; }
+
+.merger-flow-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s4);
+    margin-top: var(--s3);
+    font-size: var(--text-caption);
+    color: var(--ink-2);
+}
+
+.merger-flow-key i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: var(--s1);
+    border-radius: 2px;
+    vertical-align: -1px;
+}
+
+.merger-flow-key .is-stock { background: var(--forest); }
+.merger-flow-key .is-cash { background: var(--gold-bright); }
+
+
+/* ── 19. Larger screens ────────────────────────────────────────── */
+
+@media (min-width: 900px) {
+    .game-page .container {
+        max-width: var(--page-wide);
+    }
+
+    /* Tab bar becomes a centered segmented control under the app bar */
+    .nav-tabs {
+        position: sticky;
+        top: calc(var(--topbar-h) + var(--safe-top));
+        bottom: auto;
+        left: auto;
+        right: auto;
+        z-index: calc(var(--z-app-bar) - 1);
+        width: max-content;
+        margin: var(--s2) auto var(--s3);
+        padding: 4px;
+        gap: 4px;
+        border-radius: var(--r-chip);
+        background: var(--forest);
+    }
+
+    .nav-tab {
+        flex-direction: row;
+        gap: var(--s2);
+        height: 40px;
+        padding: 0 var(--s5);
+        border-radius: var(--r-chip);
+        font-size: var(--text-footnote);
+    }
+
+    .nav-tab svg { width: 18px; height: 18px; }
+    .nav-tab.active { background: rgba(255, 255, 255, 0.14); }
+    .nav-tab.active::before { display: none; }
+    .nav-tab.is-turn { margin: 0; height: 40px; border-radius: var(--r-chip); }
+    .nav-tab .tab-badge { position: static; width: 20px; height: 20px; margin-left: calc(-1 * var(--s1)); }
+
+    .game-page .container,
+    .game-page.is-my-turn .container,
+    .game-page.is-my-turn.has-double-dock .container { padding-bottom: var(--s10); }
+
+
+    /* Turn layout: ticket + actions left, players right */
+    #gameContent > .game-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+        gap: 0 var(--s6);
+        align-items: start;
+    }
+
+    /* The turn column scrolls with the page: a nested scroll box hid the
+       moves under a long ticket with no sign there was more */
+    .game-layout-main { min-width: 0; }
+
+    .turn-dock {
+        position: static;
+        margin-top: var(--s3);
+        padding: 0;
+        background: none;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    .moves-grid { grid-template-columns: repeat(3, 1fr); }
+    .game-layout-side .seat-list { margin-top: var(--s2); }
+
+    .transaction-form { flex-direction: row; align-items: stretch; }
+    .transaction-side { flex: 1; }
+    .trade-swap { margin: 0 calc(var(--s3) * -1); }
+
+    /* Board tab: the board as tall as the window allows, players and events beside it */
+    .board-view {
+        display: grid;
+        grid-template-columns: auto minmax(260px, 320px);
+        justify-content: center;
+        align-items: start;
+        gap: var(--s6);
+    }
+    .board-frame {
+        width: max(480px, min(calc(100dvh - 140px), calc(min(100vw, var(--page-wide)) - 320px - var(--s6) - 2 * var(--s4))));
+    }
+    .board-players { grid-template-columns: 1fr; }
+    .board-player { padding: 10px var(--s3); }
+    .board-events-panel { display: block; }
+
+}
+
+/* ── 20. Desktop split tabletop ─────────────────────────────────── */
+
+/*
+ * From 1024px the board stays on the table: it fills the left, and Game, Market
+ * or Recent events (whichever tab is chosen) is the rail on the right. The Board
+ * tab still opens the full board view with its players and events. game.js keeps
+ * body[data-section] on the chosen tab.
+ */
+@media (min-width: 1024px) {
+    .game-page .container { max-width: 1440px; }
+
+    .game-page:not([data-section="board"]) .content {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
+        gap: 0 var(--s6);
+        align-items: start;
+    }
+
+    .game-page:not([data-section="board"]) #board {
+        display: block;
+        grid-column: 1;
+        grid-row: 1;
+        position: sticky;
+        top: calc(var(--topbar-h) + var(--safe-top) + 64px);
+    }
+
+    .game-page:not([data-section="board"]) .content > .section.active { grid-column: 2; grid-row: 1; min-width: 0; }
+
+    .game-page:not([data-section="board"]) #board .board-view { display: block; padding-top: 0; }
+    .game-page:not([data-section="board"]) #board .board-side { display: none; }
+    /* The rail already holds the turn ticket and dice; keep the board centre calm. */
+    .game-page:not([data-section="board"]) #board .board-turn { display: none; }
+    .game-page:not([data-section="board"]) #board .board-frame { width: min(100%, calc(100dvh - var(--topbar-h) - 96px)); margin: 0 auto; }
+
+    /* The rail is one column: ticket and moves, then players and host controls */
+    .game-page:not([data-section="board"]) #gameContent > .game-layout { display: block; }
+    .game-page:not([data-section="board"]) .game-layout-main {
+        position: static;
+        max-height: none;
+        overflow: visible;
+        margin: 0;
+        padding: 0;
+    }
+    .game-page:not([data-section="board"]) .game-layout-side { margin-top: var(--s4); }
+    .game-page:not([data-section="board"]) .hood { display: none; }
+
+    /* Market forms stack in the narrower rail */
+    .game-page:not([data-section="board"]) .transaction-form { flex-direction: column; }
+    .game-page:not([data-section="board"]) .trade-swap { margin: calc(var(--s3) * -1) 0; }
+    .game-page:not([data-section="board"]) .trade-swap-btn { transform: rotate(90deg); }
+}

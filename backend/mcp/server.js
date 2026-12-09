@@ -12,10 +12,7 @@
 // adapts inputs and outputs.
 
 const express = require('express');
-const { v4: uuidv4 } = require('uuid');
-const { z } = require('zod');
-const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
-const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
+const crypto = require('crypto');
 const { getConfig } = require('../config');
 const { createRateLimiter, getRequestActorKey } = require('../rateLimit');
 const { RoomError, getRoom, getRoomMembers } = require('../services/rooms');
@@ -26,6 +23,19 @@ const { GameRuleError } = require('../domain/gameRules');
 const { ACTIONS } = require('../domain/actionCatalog');
 const { summarizeGame, briefSummary, attentionFor } = require('./gameSummary');
 const { getRulesText } = require('./rules');
+
+// Lazy-load the heavy MCP SDK + zod on the first /api/mcp request so cold
+// Express boot stays fast (~85ms faster) when no AI agents are connected.
+let cachedSdk = null;
+function loadMcpSdk() {
+    if (!cachedSdk) {
+        const { z } = require('zod');
+        const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
+        const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
+        cachedSdk = { z, McpServer, StreamableHTTPServerTransport };
+    }
+    return cachedSdk;
+}
 
 const MAX_WAIT_SECONDS = 50;
 const WAIT_POLL_MS = 2000;
@@ -59,6 +69,7 @@ function createMcpRouter() {
     };
 
     router.post('/', rejectBrowserOrigins(config), requestLimit, async (req, res) => {
+        const { StreamableHTTPServerTransport } = loadMcpSdk();
         const server = buildServer({ limits });
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
         res.on('close', () => {
@@ -90,6 +101,7 @@ function createMcpRouter() {
 }
 
 function buildServer({ limits }) {
+    const { z, McpServer } = loadMcpSdk();
     const server = new McpServer(
         { name: 'mortgage-backed-monopoly', version: '2.0.0' },
         { instructions: SERVER_INSTRUCTIONS },
@@ -142,7 +154,7 @@ function buildServer({ limits }) {
         if (!game) throw new ToolError('The game has not started yet. Call wait_for_turn.');
         requireLimit(limits.gameAction, `${game.id}:user:${player.userId}`);
 
-        const actionId = action_id ? `mcp:${player.userId}:${action_id}` : `mcp-${uuidv4()}`;
+        const actionId = action_id ? `mcp:${player.userId}:${action_id}` : `mcp-${crypto.randomUUID()}`;
         const cleanPayload = { ...(payload || {}) };
         if (process.env.NODE_ENV !== 'test') TEST_ONLY_PAYLOAD_KEYS.forEach(key => delete cleanPayload[key]);
         const expectedVersion = typeof expected_version === 'number' ? expected_version : game.state_version;

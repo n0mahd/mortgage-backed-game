@@ -43,7 +43,8 @@ Other docs: player rules in `documents/game-rules.md` and `README.md`, open deci
 - `services/`: everything that touches the database or the outside world.
   - `services/gameActions.js`: the only writer of the `games` table: `startGameForRoom`,
     `applyGameAction` (transaction, `state_version` check, idempotent `actionId`, events, audit,
-    broadcast, turn alerts), and the dev-only `repairGameState`.
+    broadcast, turn alerts), `projectGameStateForClient`/`projectGameForClient` (strips secret
+    card decks and `gameLog` from browser/socket payloads), and the dev-only `repairGameState`.
   - `services/rooms.js`: room and member lookups, anonymous users, create and join. `canViewRoom`
     decides who may see a room and its game (members, or a host watching an agents-only game without
     a seat): use it for read access, never a bare `room_members` lookup. Player names are unique per
@@ -84,8 +85,8 @@ Other docs: player rules in `documents/game-rules.md` and `README.md`, open deci
   handoff), `design-system.html` (live UI specimen). `landing.html` only redirects to `/`.
 - `src/js/api.js`: `apiFetch` (attaches the JWT kept in `localStorage` `auth_token`), session storage
   (`getToken`/`setToken`/`clearToken`, hotseat session, `replaceStoredToken`), room wrappers and
-  Socket.IO (`subscribeToGame`, which emits on every room (re)join). Pages load the Socket.IO client
-  from the backend at `/socket.io/socket.io.js`, not a CDN. Keeping screens live:
+  Socket.IO (`subscribeToGame`, which emits on every room (re)join). Pages load the minified
+  Socket.IO client from the backend at `/socket.io/socket.io.min.js`, not a CDN. Keeping screens live:
   `watchForMissedUpdates` and `reloadOnSignInChange` (see Rules, "Live screens"). `src/js/ui.js`: DOM and dialog helpers
   (`escapeHtml`, `formatMoney`, dice, `showToast`, `copyText`, `showPageLoadError`, `setupDialogs`, `confirmDialog`, `promptDialog`, `showSheetError`, `reportActionError`).
   `src/js/number-inputs.js`: money and share-count inputs.
@@ -126,8 +127,10 @@ Other docs: player rules in `documents/game-rules.md` and `README.md`, open deci
   - `turn-alert.js` (vibrate when your turn starts) and `action-dispatcher.js` (routes
     `data-game-action` clicks to top-level handler functions).
   - `src/js/board.js`: board data and the Board tab (the square board, token animation, focus on a square).
-- Styles: `src/css/tokens.css` (all colours, sizes, layers) and `src/css/style.css` (one stylesheet,
-  mobile first, numbered sections).
+- Styles: `src/css/tokens.css` (all colours, sizes, layers), `src/css/base.css` (shared shell,
+  forms, sheets, auth/lobby/waiting/landing styles loaded on every page), and `src/css/game.css`
+  (game, board, market, and tabletop styles loaded only on `game.html`, `hotseat.html`, and
+  `design-system.html`).
 
 ### Tests and scripts
 

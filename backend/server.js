@@ -4,6 +4,7 @@
 
 const express = require('express');
 const http = require('http');
+const zlib = require('zlib');
 const { Server } = require('socket.io');
 const cors = require('cors');
 const { getConfig, getCorsOptions } = require('./config');
@@ -15,11 +16,20 @@ const { readToken, makeToken } = require('./auth');
 const { createMcpRouter } = require('./mcp/server');
 
 const config = getConfig();
+const COMPRESS_MIN_BYTES = 512;
+
+function pickResponseEncoding(acceptEncoding) {
+    const header = String(acceptEncoding || '').toLowerCase();
+    if (/\bbr\b/.test(header)) return 'br';
+    if (/\bgzip\b/.test(header)) return 'gzip';
+    return null;
+}
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-    cors: getCorsOptions(config)
+    cors: getCorsOptions(config),
+    perMessageDeflate: { threshold: 1024 },
 });
 setSocketServer(io);
 
@@ -28,6 +38,34 @@ if (config.trustProxy !== false) {
 }
 
 app.use(cors(getCorsOptions(config)));
+app.use((req, res, next) => {
+    const encoding = pickResponseEncoding(req.headers['accept-encoding']);
+    if (!encoding || req.method === 'HEAD') return next();
+    const origSend = res.send.bind(res);
+    res.send = function compressedSend(body) {
+        if (res.headersSent || res.getHeader('Content-Encoding') || body == null) {
+            return origSend(body);
+        }
+        const ct = String(res.getHeader('Content-Type') || '');
+        if (ct && !/json|text|javascript|svg/i.test(ct)) {
+            return origSend(body);
+        }
+        const buf = Buffer.isBuffer(body)
+            ? body
+            : (typeof body === 'string' ? Buffer.from(body) : null);
+        if (!buf || buf.length < COMPRESS_MIN_BYTES) {
+            return origSend(body);
+        }
+        const compressed = encoding === 'br'
+            ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+            : zlib.gzipSync(buf, { level: 6 });
+        res.setHeader('Content-Encoding', encoding);
+        res.vary('Accept-Encoding');
+        res.removeHeader('Content-Length');
+        return origSend(compressed);
+    };
+    next();
+});
 app.use(express.json({ limit: config.requestBodyLimit }));
 
 // Routes

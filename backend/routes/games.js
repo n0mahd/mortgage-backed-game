@@ -11,6 +11,7 @@ const { getConfig } = require('../config');
 const { createRateLimiter, getRequestActorKey } = require('../rateLimit');
 const {
     parseGame,
+    projectGameForClient,
     getGame,
     getGameByRoom,
     startGameForRoom,
@@ -59,12 +60,12 @@ router.get('/by-room/:roomId', requireAuth, (req, res) => {
     const game = getGameByRoom(req.params.roomId);
     if (!game) return res.status(404).json({ error: 'Game not found' });
     if (!canViewRoom(game.room_id, req.userId)) return res.status(403).json({ error: 'Not a room member' });
-    res.json(parseGame(game));
+    res.json(projectGameForClient(parseGame(game)));
 });
 
 // GET /api/games/:id
 router.get('/:id', requireAuth, requireMember, (req, res) => {
-    res.json(parseGame(req.game));
+    res.json(projectGameForClient(parseGame(req.game)));
 });
 
 // POST /api/games/:id/actions — authoritative game action
@@ -95,13 +96,14 @@ router.patch('/:id/state', requireAuth, (req, res) => {
     }));
 });
 
+const stmtRecentEvents = db.prepare(`
+    SELECT * FROM game_events WHERE game_id = ?
+    ORDER BY created_at DESC, rowid DESC LIMIT 100
+`);
+
 // GET /api/games/:id/events — get recent events
 router.get('/:id/events', requireAuth, requireMember, (req, res) => {
-    const events = db.prepare(`
-        SELECT * FROM game_events WHERE game_id = ?
-        ORDER BY created_at DESC LIMIT 100
-    `).all(req.params.id);
-
+    const events = stmtRecentEvents.all(req.params.id);
     res.json(events.map(e => ({ ...e, event_data: JSON.parse(e.event_data) })));
 });
 

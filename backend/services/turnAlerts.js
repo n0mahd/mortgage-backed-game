@@ -8,8 +8,11 @@ const db = require('../db');
 const { sendToUser } = require('./push');
 const { isPresent } = require('./presence');
 
+const stmtRoomName = db.prepare(`SELECT name FROM rooms WHERE id = ?`);
+
 function parseState(gameRow) {
     if (!gameRow) return null;
+    if (gameRow.game_state && typeof gameRow.game_state === 'object') return gameRow.game_state;
     try {
         return JSON.parse(gameRow.game_state);
     } catch {
@@ -24,7 +27,7 @@ function currentPlayerOf(gameRow) {
 }
 
 function roomNameOf(gameRow) {
-    const room = db.prepare(`SELECT name FROM rooms WHERE id = ?`).get(gameRow.room_id);
+    const room = stmtRoomName.get(gameRow.room_id);
     return String(room?.name || 'your game').slice(0, 60);
 }
 
