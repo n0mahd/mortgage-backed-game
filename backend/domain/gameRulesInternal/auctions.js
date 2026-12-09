@@ -11,6 +11,7 @@ const {
     log,
     positiveNumber,
     GameRuleError,
+    notEnoughCash,
 } = require('./util');
 const { recordCashFlow } = require('./ledger');
 
@@ -20,7 +21,7 @@ function startAuction(state, player, events) {
     const square = BOARD_SQUARES[player.position || 0];
     if (!square || !square.propertyId) throw new GameRuleError(400, 'You are not on a property');
     const prop = state.properties.find(p => p.id === square.propertyId);
-    if (!prop || prop.ownerId) throw new GameRuleError(400, 'Property is not available');
+    if (!prop || prop.ownerId) throw new GameRuleError(400, 'That property is no longer for sale.');
     const now = new Date();
     const createdAt = now.toISOString();
 
@@ -51,11 +52,11 @@ function startAuction(state, player, events) {
 function placeAuctionBid(state, actor, payload, events) {
     const auction = getOpenAuction(state);
     const prop = state.properties.find(p => p.id === auction.propertyId);
-    if (!prop || prop.ownerId) throw new GameRuleError(400, 'Auction property is not available');
+    if (!prop || prop.ownerId) throw new GameRuleError(400, 'That property is no longer for sale.');
     if ((auction.passedPlayerIds || []).includes(actor.userId)) throw new GameRuleError(400, 'Player has already passed this auction');
     const amount = positiveNumber(payload.amount, 'bid');
     if (amount <= Number(auction.currentBid || 0)) throw new GameRuleError(400, 'Bid must exceed current bid');
-    if (actor.cash < amount) throw new GameRuleError(400, 'Insufficient funds');
+    if (actor.cash < amount) throw notEnoughCash(actor.cash, amount);
 
     auction.currentBid = amount;
     auction.highBidderId = actor.userId;
@@ -77,7 +78,7 @@ function placeAuctionBid(state, actor, payload, events) {
 
 function passAuction(state, actor, events) {
     const auction = getOpenAuction(state);
-    if (auction.highBidderId === actor.userId) throw new GameRuleError(400, 'Current high bidder cannot pass');
+    if (auction.highBidderId === actor.userId) throw new GameRuleError(400, "You have the high bid, so you can't pass.");
     auction.passedPlayerIds = Array.isArray(auction.passedPlayerIds) ? auction.passedPlayerIds : [];
     if (!auction.passedPlayerIds.includes(actor.userId)) {
         auction.passedPlayerIds.push(actor.userId);
@@ -141,8 +142,8 @@ function closeAuctionSold(state, actor, events, reason) {
     const prop = state.properties.find(p => p.id === auction.propertyId);
     const amount = Number(auction.currentBid || 0);
     if (!winner || winner.bankrupt) throw new GameRuleError(400, 'Auction winner is not active');
-    if (!prop || prop.ownerId) throw new GameRuleError(400, 'Auction property is not available');
-    if (winner.cash < amount) throw new GameRuleError(400, 'Auction winner has insufficient funds');
+    if (!prop || prop.ownerId) throw new GameRuleError(400, 'That property is no longer for sale.');
+    if (winner.cash < amount) throw new GameRuleError(400, "The winner can't pay their bid.");
 
     winner.cash -= amount;
     prop.ownerId = winner.userId;
@@ -166,7 +167,7 @@ function closeAuctionSold(state, actor, events, reason) {
 }
 
 function getOpenAuction(state) {
-    if (!state.auction || state.auction.status !== 'open') throw new GameRuleError(404, 'Open auction not found');
+    if (!state.auction || state.auction.status !== 'open') throw new GameRuleError(404, 'That auction has closed.');
     return state.auction;
 }
 

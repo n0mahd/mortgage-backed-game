@@ -205,6 +205,53 @@ ul { padding-left: 1.1em; }
 
 .room-code-chip:empty { display: none; }
 
+/* House rules: a pill in the game app bar; a brass dot when a vote waits for you */
+.rules-pill {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-chip);
+    background: var(--deed);
+    color: var(--forest);
+    font-size: var(--text-caption);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.rules-pill svg { width: 16px; height: 16px; }
+.rules-pill-rate { color: var(--ink-3); font-weight: 600; }
+.rules-pill-rate:empty { display: none; }
+.rules-pill-dot { display: none; }
+
+.rules-pill.has-vote {
+    border-color: var(--gold-bright);
+    background: var(--gold-wash);
+    color: var(--gold-ink);
+}
+
+.rules-pill.has-vote .rules-pill-dot {
+    display: block;
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--paper);
+    border-radius: 50%;
+    background: var(--gold-bright);
+}
+
+/* Phones: the pill keeps its icon and rate; the code chip gives up its letter spacing */
+@media (max-width: 420px) {
+    .rules-pill-label { display: none; }
+    .rules-pill { padding: 0 8px; }
+}
+
 /* Very narrow phones: the icons and the code chip leave the room name too little room. */
 @media (max-width: 359px) {
     .app-bar-icon { width: 36px; }
@@ -300,14 +347,14 @@ ul { padding-left: 1.1em; }
 .btn-secondary {
     --btn-bg: var(--mint-wash);
     --btn-ink: var(--forest);
-    --btn-press: #C9E5D2;
+    --btn-press: var(--tint-press);
 }
 
 /* Warning: gold-tinted, for costs and pauses */
 .btn-warning {
     --btn-bg: var(--gold-wash);
     --btn-ink: var(--gold-ink);
-    --btn-press: #EEDFB4;
+    --btn-press: var(--gold-tint-press);
 }
 
 /* Danger: outlined until it is the confirm step */
@@ -670,14 +717,110 @@ input[type="radio"] {
 }
 
 .loan-limit {
-    margin-top: var(--s2);
-    padding: var(--s2) var(--s3);
+    margin: var(--s2) 0 var(--s4);
+    padding: var(--s3);
+    border-radius: var(--r-control);
+    background: var(--deed);
+    border: 1px solid var(--rule);
+}
+
+.loan-limit:empty { display: none; }
+
+/* Leverage gauge: what is borrowed against what the borrower owns, capped at 90% */
+.leverage-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s3);
+    font-size: var(--text-footnote);
+    color: var(--ink-2);
+}
+
+.leverage-head strong { font-size: var(--text-title3); color: var(--forest); }
+
+.leverage-meter {
+    display: block;
+    width: 100%;
+    height: 10px;
+    margin: var(--s2) 0 var(--s1);
+    border: 0;
+    border-radius: var(--r-chip);
+    background: var(--paper-deep);
+}
+
+.leverage-meter::-webkit-meter-bar { border: 0; border-radius: var(--r-chip); background: var(--paper-deep); }
+.leverage-meter::-webkit-meter-optimum-value { border-radius: var(--r-chip); background: var(--jade); }
+.leverage-meter::-webkit-meter-suboptimum-value { border-radius: var(--r-chip); background: var(--gold-bright); }
+.leverage-meter::-webkit-meter-even-less-good-value { border-radius: var(--r-chip); background: var(--danger); }
+.leverage-meter::-moz-meter-bar { border-radius: var(--r-chip); background: var(--jade); }
+
+.leverage-foot {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+    font-size: var(--text-caption);
+    color: var(--ink-3);
+}
+
+.leverage-gauge.is-over .leverage-foot span:first-child { color: var(--danger); font-weight: 700; }
+
+/* The amount slider and quick amounts under the loan amount */
+.loan-slider {
+    width: 100%;
+    margin: var(--s3) 0 var(--s1);
+    accent-color: var(--emerald);
+}
+
+.loan-presets { margin-top: var(--s2); margin-bottom: 0; }
+
+/* Loan terms as a row of six chips (5t to 30t) */
+.term-chips {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: var(--s1);
+    padding: 4px;
     border-radius: var(--r-control);
     background: var(--note);
     border: 1px solid var(--rule);
 }
 
-.loan-limit:empty { display: none; }
+.term-chip {
+    min-height: 40px;
+    border: 0;
+    border-radius: calc(var(--r-control) - 4px);
+    background: transparent;
+    color: var(--ink-2);
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+    font-size: var(--text-sub);
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.term-chip[aria-checked="true"] { background: var(--forest); color: var(--on-dark); }
+
+/* Debt sheet: four tabs in one row, the rate as a chip in the title */
+.debt-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.debt-tabs .segmented-option { padding-left: 2px; padding-right: 2px; }
+
+.header-chip {
+    display: inline-block;
+    margin-left: var(--s2);
+    padding: 2px 10px;
+    border-radius: var(--r-chip);
+    background: var(--gold-wash);
+    color: var(--gold-ink);
+    font-family: var(--font-ui);
+    font-size: var(--text-caption);
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.header-chip:empty { display: none; }
+
+.debt-empty { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
+.debt-empty p { margin: 0; }
 
 /* Term and autopay side by side (stacked on the narrowest phones), with what they cost underneath */
 .loan-term-fields {
@@ -688,7 +831,8 @@ input[type="radio"] {
 
 .loan-term-fields .form-group { margin-bottom: 0; }
 
-.loan-term-quote { margin: var(--s2) 0 var(--s4); }
+.loan-term-quote { margin: var(--s2) 0 var(--s4); color: var(--ink-2); font-size: var(--text-sub); }
+.loan-term-quote:empty { display: none; }
 
 .loan-autopay {
     display: flex;
@@ -852,6 +996,7 @@ input[type="radio"] {
 }
 
 .avatar.sm { width: 28px; height: 28px; font-size: 0.6875rem; }
+.avatar.xs { width: 18px; height: 18px; font-size: 0.5625rem; box-shadow: 0 0 0 1.5px var(--deed); }
 
 /* ── 7. Sheets (modals) ────────────────────────────────────────── */
 
@@ -895,12 +1040,57 @@ input[type="radio"] {
     background: var(--rule-strong);
 }
 
+/* The sheet's title stays at the top while its body scrolls, with room for the close button */
 .modal-header {
+    position: sticky;
+    top: calc(var(--s4) * -1);
+    z-index: 1;
+    margin: calc(var(--s6) * -1) calc(var(--s5) * -1) var(--s4);
+    padding: var(--s6) calc(var(--s5) + var(--tap)) var(--s2) var(--s5);
+    background: var(--paper);
     font-family: var(--font-money);
     font-size: var(--text-title2);
     font-weight: 700;
     color: var(--forest);
-    margin-bottom: var(--s4);
+}
+
+/* Close button: a zero-height sticky row, so the × floats top-right without moving the layout */
+.modal-close-bar {
+    position: sticky;
+    top: var(--s6);
+    z-index: 2;
+    display: flex;
+    justify-content: flex-end;
+    height: 0;
+    margin-right: calc(var(--s3) * -1);
+}
+
+.modal-close {
+    display: grid;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    margin-top: calc(var(--s6) * -1 + var(--s1));
+    border: 0;
+    border-radius: var(--r-chip);
+    background: transparent;
+    color: var(--ink-2);
+    cursor: pointer;
+}
+
+.modal-close svg { width: 22px; height: 22px; }
+.modal-close:hover { background: var(--paper-deep); color: var(--ink); }
+.modal-close:focus-visible { outline: 3px solid var(--jade); outline-offset: 1px; }
+
+/* A refusal or missing field, inside the sheet above its buttons */
+.sheet-error {
+    margin: var(--s3) 0 0;
+    padding: var(--s2) var(--s3);
+    border-radius: var(--r-control);
+    background: var(--danger-wash);
+    color: var(--danger);
+    font-size: var(--text-sub);
+    font-weight: 600;
 }
 
 .modal-hint {
@@ -925,6 +1115,23 @@ input[type="radio"] {
     margin: 0;
 }
 
+/* A sheet's own buttons stay at the foot of the screen while a tall sheet scrolls */
+.modal-content > .sheet-actions:last-child {
+    position: sticky;
+    bottom: calc((var(--s5) + var(--safe-bottom)) * -1);
+    z-index: 1;
+    margin: var(--s5) calc(var(--s5) * -1) calc((var(--s5) + var(--safe-bottom)) * -1);
+    padding: var(--s3) var(--s5) calc(var(--s5) + var(--safe-bottom));
+    background: var(--paper);
+    box-shadow: 0 -1px 0 var(--rule);
+}
+
+/* Two-button sheets sit side by side once there is room */
+@media (min-width: 480px) {
+    .modal-content > .sheet-actions:last-child:has(> .btn:nth-child(2):last-child) { flex-direction: row-reverse; }
+    .modal-content > .sheet-actions:last-child:has(> .btn:nth-child(2):last-child) > .btn { flex: 1; }
+}
+
 @keyframes sheet-up {
     from { transform: translateY(40px); opacity: 0.4; }
     to { transform: none; opacity: 1; }
@@ -941,6 +1148,12 @@ input[type="radio"] {
         padding-bottom: var(--s6);
     }
     .modal-content::before { display: none; }
+    .modal-content > .sheet-actions:last-child {
+        bottom: calc(var(--s6) * -1);
+        margin-bottom: calc(var(--s6) * -1);
+        padding-bottom: var(--s6);
+        border-radius: 0 0 var(--r-sheet) var(--r-sheet);
+    }
 }
 
 /* ── 8. Game: chrome and tab bar ───────────────────────────────── */
@@ -981,7 +1194,9 @@ input[type="radio"] {
     bottom: 0;
     z-index: var(--z-tab-bar);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    /* One column per visible tab, so a hidden tab (Market for a watching host) leaves no gap */
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     padding: 0 var(--s2) var(--safe-bottom);
     background: var(--forest);
     box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.2);
@@ -1106,7 +1321,7 @@ input[type="radio"] {
 }
 
 .turn-ticket.is-paused {
-    background: var(--guilloche), linear-gradient(160deg, #4A4A3A 0%, #2E2E24 100%);
+    background: var(--guilloche), linear-gradient(160deg, var(--paused-plate) 0%, var(--paused-plate-deep) 100%);
 }
 
 .ticket-top {
@@ -1168,7 +1383,7 @@ input[type="radio"] {
     color: var(--on-dark);
 }
 
-.ticket-cash.is-negative { color: #FFB4A8; }
+.ticket-cash.is-negative { color: var(--on-dark-danger); }
 
 .ticket-side {
     text-align: right;
@@ -1274,7 +1489,7 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
 }
 
 .ticket-stub-amount.is-in { color: var(--mint); }
-.ticket-stub-amount.is-out { color: #FFB4A8; }
+.ticket-stub-amount.is-out { color: var(--on-dark-danger); }
 
 .ticket-stub-chevron {
     width: 20px;
@@ -1365,7 +1580,7 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
     height: 34px;
     padding: 5px;
     border-radius: 8px;
-    background: #FBFBF6;
+    background: var(--die);
     box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
@@ -1409,6 +1624,141 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
     .die-face i.pip { width: 5px; height: 5px; }
     .ticket-stub { margin-left: calc(var(--s3) * -1); margin-right: calc(var(--s3) * -1); padding-left: var(--s3); padding-right: var(--s3); }
 }
+
+/* KPI strip under the cash: debt, what can still be borrowed, cash after End Turn */
+.ticket-kpis {
+    position: relative;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 1px;
+    margin: var(--s3) 0 0;
+    border-radius: var(--r-control);
+    overflow: hidden;
+    background: color-mix(in srgb, var(--mint-wash) 18%, transparent);
+}
+
+.ticket-kpi {
+    min-width: 0;
+    padding: 6px var(--s2);
+    background: color-mix(in srgb, var(--forest-deep) 70%, transparent);
+    text-align: center;
+}
+
+.ticket-kpi dt {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: color-mix(in srgb, var(--mint-wash) 70%, transparent);
+    white-space: nowrap;
+}
+
+.ticket-kpi dd {
+    margin: 0;
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+    font-weight: 700;
+    font-size: var(--text-sub);
+    color: var(--on-dark);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ticket-kpi.is-owed dd { color: var(--on-dark-danger); }
+
+/* Neighbourhood ribbon: five squares around the token in play; tap one for its details */
+.hood { margin-top: var(--s3); }
+
+.hood-row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.hood-tile {
+    --set-color: var(--rule-strong);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 72px;
+    padding: 0 3px 6px;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-deed);
+    background: var(--deed);
+    color: var(--ink);
+    font: inherit;
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.hood-band { align-self: stretch; height: 10px; margin: 0 -3px 2px; background: var(--set-color); }
+.hood-tile.set-brown { --set-color: var(--street-brown); }
+.hood-tile.set-light-blue { --set-color: var(--street-light-blue); }
+.hood-tile.set-pink { --set-color: var(--street-pink); }
+.hood-tile.set-orange { --set-color: var(--street-orange); }
+.hood-tile.set-red { --set-color: var(--street-red); }
+.hood-tile.set-yellow { --set-color: var(--street-yellow); }
+.hood-tile.set-green { --set-color: var(--street-green); }
+.hood-tile.set-dark-blue { --set-color: var(--street-dark-blue); }
+.hood-tile.set-railroad { --set-color: var(--street-railroad); }
+.hood-tile.set-utility { --set-color: var(--street-utility); }
+
+.hood-tile.is-here { border-color: var(--gold-bright); box-shadow: 0 0 0 2px var(--gold-bright); }
+.hood-tile.is-open { background: var(--gold-wash); }
+.hood-tile:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
+
+.hood-name {
+    max-width: 100%;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.hood-price,
+.hood-owner {
+    font-family: var(--font-money);
+    font-variant-numeric: lining-nums proportional-nums;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.hood-price.is-tax { color: var(--danger); }
+
+.hood-owner {
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--forest);
+    color: var(--on-dark);
+}
+
+.hood-tokens { display: flex; justify-content: center; margin-top: auto; }
+.hood-tokens .avatar + .avatar { margin-left: -5px; }
+.hood-more { font-size: 0.625rem; font-weight: 700; color: var(--ink-3); margin-left: 2px; }
+
+.hood-detail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    margin-top: var(--s2);
+    padding: var(--s3);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-control);
+    background: var(--deed);
+}
+
+.hood-detail-text { display: flex; flex-direction: column; gap: 2px; }
+.hood-detail-text span { font-size: var(--text-footnote); color: var(--ink-2); }
+.hood-board-link { align-self: flex-end; font-size: var(--text-footnote); }
 
 /* ── 10. Game: context cards under the ticket ──────────────────── */
 
@@ -1512,6 +1862,28 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
     background: var(--mint-wash);
     box-shadow: inset 0 0 0 1.5px var(--jade);
 }
+
+/* Under a deed for sale: set progress, borrowing it adds, cash after */
+.deed-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px var(--s2);
+    margin: var(--s3) 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-caption);
+    color: var(--ink-2);
+}
+
+.deed-facts li {
+    padding: 2px var(--s2);
+    border-radius: var(--r-chip);
+    background: var(--note);
+    border: 1px solid var(--rule);
+}
+
+.buy-deed { margin: 0 0 var(--s2); }
+.modal-hint:empty { display: none; }
 
 /* Rent paid or received for this landing, stamped across the deed */
 .square-stamp {
@@ -1684,6 +2056,14 @@ summary.ticket-stub-row::-webkit-details-marker { display: none; }
 
 .moves {
     margin-top: var(--s3);
+}
+
+/* Buy <street> · $X: the street name gives way before the price does */
+.action-btn-buy { min-width: 0; white-space: nowrap; }
+.action-btn-object { display: inline-block; max-width: 11ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+
+@media (min-width: 400px) {
+    .action-btn-object { max-width: 16ch; }
 }
 
 /* Moves: one row of icon tools, only the ones you can take now */
@@ -1977,7 +2357,7 @@ button.seat-row:active { background: var(--paper-deep); }
 
 .log-entry:first-child { border-top: 0; }
 
-/* Category icon: one emoji per row (dice, card, purchase, rent ...) in a small disc. */
+/* Category icon: one line drawing per row (dice, card, purchase, rent ...) in a small disc. */
 .log-icon {
     flex: none;
     display: inline-flex;
@@ -1987,13 +2367,13 @@ button.seat-row:active { background: var(--paper-deep); }
     height: 32px;
     border-radius: 50%;
     background: var(--paper);
-    font-size: var(--text-sub);
-    line-height: 1;
+    color: var(--emerald);
 }
 
-.log-cat-bankrupt .log-icon { background: var(--danger-wash); }
+.log-icon svg { width: 18px; height: 18px; }
+.log-cat-bankrupt .log-icon { background: var(--danger-wash); color: var(--danger); }
 .log-cat-payment .log-icon,
-.log-cat-go .log-icon { background: var(--gold-wash); }
+.log-cat-go .log-icon { background: var(--gold-wash); color: var(--gold); }
 
 .log-body {
     display: flex;
@@ -2047,17 +2427,65 @@ button.seat-row:active { background: var(--paper-deep); }
 
 .log-empty { padding: var(--s4); }
 
-/* Filter row above the log: four across, Companies & loans spanning two. */
-.segmented.log-filters { grid-template-columns: repeat(4, 1fr); }
-.log-filters .segmented-option { padding: 4px 2px; }
-.log-filters .segmented-option[data-log-filter="companies"] { grid-column: span 2; }
-.log-filters .segmented-option[aria-pressed="true"] {
+/* Search above the log: filters as you type */
+.log-search {
+    position: relative;
+    margin: var(--s3) 0 var(--s2);
+}
+
+.log-search svg {
+    position: absolute;
+    left: var(--s3);
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    margin-top: -9px;
+    color: var(--ink-3);
+    pointer-events: none;
+}
+
+.log-search input { padding-left: calc(var(--s3) + 26px); }
+
+/* A row of filter chips that scrolls sideways on phones instead of wrapping */
+.chip-row {
+    display: flex;
+    gap: var(--s2);
+    margin: 0 calc(var(--s4) * -1) var(--s3);
+    padding: 2px var(--s4) var(--s1);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.chip-row::-webkit-scrollbar { display: none; }
+
+.chip-option {
+    flex: none;
+    min-height: 36px;
+    padding: 0 var(--s4);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--r-chip);
+    background: var(--deed);
+    color: var(--ink-2);
+    font-size: var(--text-footnote);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.chip-option[aria-pressed="true"] {
+    border-color: var(--forest);
     background: var(--forest);
     color: var(--on-dark);
 }
 
-@media (min-width: 720px) {
-    .segmented.log-filters { grid-template-columns: repeat(8, 1fr); }
+.link-btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--emerald);
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
 }
 
 #full-game-log {
@@ -2095,16 +2523,24 @@ button.seat-row:active { background: var(--paper-deep); }
     z-index: 1;
 }
 
-.trade-swap span {
+.trade-swap-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: var(--tap);
+    height: var(--tap);
     border-radius: 50%;
-    background: var(--paper);
-    border: 1px solid var(--rule);
+    background: var(--deed);
+    border: 1px solid var(--rule-strong);
     color: var(--emerald);
+    cursor: pointer;
+    transform: rotate(90deg);
+}
+
+.trade-swap-btn:hover { background: var(--mint-wash); }
+
+@media (min-width: 900px) {
+    .trade-swap-btn { transform: none; }
 }
 
 .market-submit {
@@ -2171,14 +2607,13 @@ button.seat-row:active { background: var(--paper-deep); }
     .segmented { grid-template-columns: repeat(4, 1fr); }
 }
 
-/* The Market has five panes: two by two on phones with Past trades across the
-   bottom, one row when there is room. */
-.market-tabs .segmented-option:last-child { grid-column: 1 / -1; }
+/* The Market has three panes, always one row */
+.market-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
-@media (min-width: 480px) {
-    .market-tabs { grid-template-columns: repeat(5, 1fr); }
-    .market-tabs .segmented-option:last-child { grid-column: auto; }
-}
+/* Deals: open offers, then past deals with their filter beside the heading */
+.deals-past-heading { margin-top: var(--s6); align-items: center; }
+.deals-past-heading .past-trades-filter { margin: 0; }
+.deals-past-heading select { min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-size: var(--text-footnote); }
 
 .trade-offers-list {
     display: flex;
@@ -2981,7 +3416,8 @@ button.seat-row:active { background: var(--paper-deep); }
 .board-events { margin: 0; padding: 0 var(--s3); list-style: none; border: 1px solid var(--rule); border-radius: var(--r-group); background: var(--note); }
 .board-events li { display: flex; align-items: flex-start; gap: var(--s2); padding: var(--s2) 0; border-top: 1px solid var(--rule); font-size: var(--text-footnote); }
 .board-events li:first-child { border-top: 0; }
-.board-events .log-icon { width: 26px; height: 26px; font-size: var(--text-caption); }
+.board-events .log-icon { width: 26px; height: 26px; }
+.board-events .log-icon svg { width: 15px; height: 15px; }
 .board-event-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .board-events time { font-size: var(--text-caption); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
@@ -3094,7 +3530,8 @@ button.seat-row:active { background: var(--paper-deep); }
 }
 
 .corp-summary-price small {
-    display: block;
+    display: inline;
+    margin-right: 4px;
     font-family: var(--font-ui);
     font-size: var(--text-caption);
     font-weight: 500;
@@ -3171,11 +3608,66 @@ button.seat-row:active { background: var(--paper-deep); }
     color: var(--ink-3);
 }
 
+/* Ticker plate: the 1% price, its line so far, and what the company is worth */
+.corp-ticker-plate {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s2) var(--s4);
+    margin-top: var(--s4);
+    padding: var(--s3) var(--s4);
+    border-radius: var(--r-group);
+    background: var(--banknote);
+    color: var(--on-dark);
+}
+
+.corp-price {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+}
+
+.corp-price-label { font-size: var(--text-footnote); color: var(--mint); font-weight: 600; }
+
+.corp-price-value {
+    font-family: var(--font-money);
+    font-size: var(--text-title2);
+    font-variant-numeric: lining-nums proportional-nums;
+    line-height: 1;
+}
+
+.corp-worth { font-size: var(--text-footnote); color: color-mix(in srgb, var(--mint-wash) 80%, transparent); }
+.corp-worth b { font-family: var(--font-money); color: var(--on-dark); }
+
+.sparkline {
+    width: 72px;
+    height: 22px;
+    overflow: visible;
+}
+
+.sparkline polyline {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.corp-ticker-plate .sparkline.is-up { color: var(--mint); }
+.corp-ticker-plate .sparkline.is-down { color: var(--on-dark-danger); }
+.corp-ticker-plate .sparkline.is-flat { color: color-mix(in srgb, var(--mint-wash) 55%, transparent); }
+.corp-summary-price .sparkline { display: block; width: 56px; height: 16px; margin: 2px 0 0 auto; }
+.corp-summary-price .sparkline.is-up { color: var(--jade); }
+.corp-summary-price .sparkline.is-down { color: var(--danger); }
+.corp-summary-price .sparkline.is-flat { color: var(--rule-strong); }
+
 .corp-stats {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--s2);
-    margin-top: var(--s4);
+    margin-top: var(--s2);
 }
 
 .corp-stat {
@@ -3196,7 +3688,7 @@ button.seat-row:active { background: var(--paper-deep); }
 
 .corp-stat-value {
     font-family: var(--font-money);
-    font-size: var(--text-title3);
+    font-size: var(--text-body);
     font-weight: 700;
     font-variant-numeric: lining-nums proportional-nums;
     white-space: nowrap;
@@ -4389,6 +4881,10 @@ button.policy-option:active:not(:disabled) { background: var(--mint-wash); }
     border: 1px solid var(--rule-strong);
 }
 
+.deed-card-equity { --deed-color: var(--emerald); }
+.deed-card-credit { --deed-color: var(--street-dark-blue); }
+.deed-card-live { --deed-color: var(--street-red); }
+
 .deed-card header {
     padding: var(--s3) var(--s3) var(--s4);
     border-radius: 3px;
@@ -4648,8 +5144,6 @@ button.policy-option:active:not(:disabled) { background: var(--mint-wash); }
     margin: 0;
     padding: 0;
     list-style: none;
-    /* Safari's own blue, only on the Safari glyphs, so people recognise them. */
-    --safari-blue: #007AFF;
 }
 
 .home-screen-steps li {
@@ -4759,20 +5253,9 @@ button.policy-option:active:not(:disabled) { background: var(--mint-wash); }
         align-items: start;
     }
 
-    /* Sticky turn column scrolls on its own when taller than the window,
-       so its bottom is reachable without scrolling past every player */
-    .game-layout-main {
-        position: sticky;
-        top: calc(var(--topbar-h) + 64px);
-        max-height: calc(100vh - var(--topbar-h) - 64px - var(--s4));
-        max-height: calc(100dvh - var(--topbar-h) - 64px - var(--s4));
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-width: thin;
-        /* Room for focus rings and card shadows the scroll box would clip */
-        margin: calc(var(--s1) * -1);
-        padding: var(--s1);
-    }
+    /* The turn column scrolls with the page: a nested scroll box hid the
+       moves under a long ticket with no sign there was more */
+    .game-layout-main { min-width: 0; }
 
     .turn-dock {
         position: static;
@@ -4814,4 +5297,54 @@ button.policy-option:active:not(:disabled) { background: var(--mint-wash); }
     .landing-footer { max-width: var(--page-wide); }
     .deed-cards { grid-template-columns: repeat(3, 1fr); }
     #how-it-works .btn-block { width: auto; }
+}
+
+/* ── 20. Desktop split tabletop ─────────────────────────────────── */
+
+/*
+ * From 1024px the board stays on the table: it fills the left, and Game, Market
+ * or Recent events (whichever tab is chosen) is the rail on the right. The Board
+ * tab still opens the full board view with its players and events. game.js keeps
+ * body[data-section] on the chosen tab.
+ */
+@media (min-width: 1024px) {
+    .game-page .container { max-width: 1440px; }
+
+    .game-page:not([data-section="board"]) .content {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
+        gap: 0 var(--s6);
+        align-items: start;
+    }
+
+    .game-page:not([data-section="board"]) #board {
+        display: block;
+        grid-column: 1;
+        grid-row: 1;
+        position: sticky;
+        top: calc(var(--topbar-h) + var(--safe-top) + 64px);
+    }
+
+    .game-page:not([data-section="board"]) .content > .section.active { grid-column: 2; grid-row: 1; min-width: 0; }
+
+    .game-page:not([data-section="board"]) #board .board-view { display: block; padding-top: 0; }
+    .game-page:not([data-section="board"]) #board .board-side { display: none; }
+    .game-page:not([data-section="board"]) #board .board-frame { width: min(100%, calc(100dvh - var(--topbar-h) - 96px)); margin: 0 auto; }
+
+    /* The rail is one column: ticket and moves, then players and host controls */
+    .game-page:not([data-section="board"]) #gameContent > .game-layout { display: block; }
+    .game-page:not([data-section="board"]) .game-layout-main {
+        position: static;
+        max-height: none;
+        overflow: visible;
+        margin: 0;
+        padding: 0;
+    }
+    .game-page:not([data-section="board"]) .game-layout-side { margin-top: var(--s4); }
+    .game-page:not([data-section="board"]) .hood { display: none; }
+
+    /* Market forms stack in the narrower rail */
+    .game-page:not([data-section="board"]) .transaction-form { flex-direction: column; }
+    .game-page:not([data-section="board"]) .trade-swap { margin: calc(var(--s3) * -1) 0; }
+    .game-page:not([data-section="board"]) .trade-swap-btn { transform: rotate(90deg); }
 }

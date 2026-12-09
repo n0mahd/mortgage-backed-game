@@ -39,7 +39,7 @@ test('a corporation loan names the ticker without brackets', () => {
 test("the viewer's own lines read You", () => {
     expect(text('debt_issued', { issuer: '[MBS]', actor: 'Alex', amount: 100, interestRate: 5, termTurns: 10 }))
         .toBe('You borrowed $100 for MBS over 10 turns at 5% per turn');
-    expect(text('bankruptcy', { player: 'Alex' })).toBe('You have gone BANKRUPT');
+    expect(text('bankruptcy', { player: 'Alex' })).toBe('You went bankrupt');
     expect(text('interest_accrual', { player: 'Alex', interestCharged: 5 })).toBe('You were charged $5 in interest');
     expect(text('trade_offer_expired', { proposer: 'Alex', recipient: 'Kim' })).toBe('Your trade offer to Kim expired');
     expect(text('trade_offer_proposed', { proposer: 'Sam', recipient: 'Alex' })).toBe('Sam proposed a trade with you');

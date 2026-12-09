@@ -23,12 +23,6 @@
         el('manage-room-close-btn').addEventListener('click', close);
         el('manage-agent-key-copy-btn').addEventListener('click', copyKey);
         el('manage-agent-key-close-btn').addEventListener('click', closeKey);
-        el('manageRoomModal').addEventListener('click', event => {
-            if (event.target === event.currentTarget) close();
-        });
-        el('manageAgentKeyModal').addEventListener('click', event => {
-            if (event.target === event.currentTarget) closeKey();
-        });
         el('manage-transfer').addEventListener('click', event => {
             const cancel = event.target.closest('[data-manage-cancel-transfer]');
             if (cancel) cancelTransfer(cancel);
@@ -205,8 +199,8 @@
 
     async function makeHost(memberId, button) {
         const name = memberName(memberId);
-        const question = `Offer host to ${name}? They accept from My games (needs an account).`;
-        if (!confirm(question)) return;
+        const ok = await confirmDialog({ title: `Offer host to ${name}?`, message: 'They accept from My games (needs an account).', confirmLabel: 'Offer host' });
+        if (!ok) return;
         button.disabled = true;
         setStatus('');
         try {
@@ -236,7 +230,8 @@
     // ── Agent keys ─────────────────────────────────────────────
 
     async function newKey(seatId, button) {
-        if (!confirm("Give this agent a new key? Its current key stops working right away.")) return;
+        const ok = await confirmDialog({ title: 'Give this agent a new key?', message: 'Its current key stops working right away.', confirmLabel: 'New key', danger: true });
+        if (!ok) return;
         button.disabled = true;
         setStatus('');
         try {

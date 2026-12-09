@@ -1,5 +1,8 @@
-// Shared DOM and presentation helpers for the "Term Sheet" design system:
-// escaping, money, dice, toasts, copy to clipboard, page-load errors.
+// Shared DOM and presentation helpers for the "Light Banknote Tabletop" design system:
+// escaping, money, dice, toasts, copy to clipboard, page-load errors, and dialogs
+// (every .modal gets dialog semantics, a close button, Escape and backdrop dismissal;
+// confirmDialog/promptDialog replace the browser's confirm() and prompt(), and
+// showSheetError puts a refusal inside the open sheet instead of alert()).
 // Classic script: load after api.js and before page scripts. See documents/design-system.md.
 
 // Safe for HTML text and quoted attribute values alike.
@@ -137,6 +140,206 @@ function showToast(message, tone = 'info') {
         toast.classList.add('is-leaving');
         setTimeout(() => toast.remove(), 260);
     }, 3500);
+}
+
+// ── Dialogs ──────────────────────────────────────────────────────
+// A .modal is open while it has the `active` class. Each gets role="dialog",
+// aria-modal and a name from its header, plus a close button that stays in view
+// while the sheet scrolls. Escape, a tap on the backdrop and the close button all
+// "cancel" the top dialog: they click its own cancel control (a [data-close-modal]
+// or [data-dialog-cancel] button) so the page's close logic runs, or just hide it.
+// Dialogs marked data-modal-static (an answer is needed) ignore Escape and backdrop.
+
+const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let dialogsReady = false;
+const dialogReturnFocus = new WeakMap();
+
+function enhanceDialog(modal) {
+    if (!modal || modal.dataset.dialogReady) return;
+    modal.dataset.dialogReady = 'true';
+    modal.setAttribute('role', modal.getAttribute('role') || 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    const content = modal.querySelector('.modal-content') || modal;
+    const header = content.querySelector('.modal-header');
+    if (header && !modal.hasAttribute('aria-labelledby') && !modal.hasAttribute('aria-label')) {
+        if (!header.id) header.id = `${modal.id || 'dialog'}-title`;
+        modal.setAttribute('aria-labelledby', header.id);
+    }
+    if (modal.hasAttribute('data-modal-static')) return;
+    const bar = document.createElement('div');
+    bar.className = 'modal-close-bar';
+    bar.innerHTML = `<button type="button" class="modal-close" data-dialog-dismiss aria-label="Close">${CLOSE_ICON}</button>`;
+    content.prepend(bar);
+}
+
+function enhanceDialogs(root = document) {
+    root.querySelectorAll('.modal').forEach(enhanceDialog);
+}
+
+function topOpenDialog() {
+    return Array.from(document.querySelectorAll('.modal.active')).pop() || null;
+}
+
+// Cancels a dialog the way its own Cancel/Done button would.
+function dismissDialog(modal) {
+    if (!modal) return;
+    const cancel = modal.querySelector('[data-close-modal], [data-dialog-cancel]');
+    if (cancel) cancel.click();
+    else modal.classList.remove('active');
+}
+
+function openDialog(modalOrId) {
+    const modal = typeof modalOrId === 'string' ? document.getElementById(modalOrId) : modalOrId;
+    if (!modal) return;
+    enhanceDialog(modal);
+    modal.classList.add('active');
+}
+
+function closeDialog(modalOrId) {
+    const modal = typeof modalOrId === 'string' ? document.getElementById(modalOrId) : modalOrId;
+    if (modal) modal.classList.remove('active');
+}
+
+// Focus moves into a dialog when it opens and back to where it was when it closes.
+function trackDialogFocus(modal, opened) {
+    if (opened) {
+        // A refusal shown last time the sheet was open doesn't belong to this visit.
+        modal.querySelectorAll('.sheet-error').forEach(note => note.remove());
+        dialogReturnFocus.set(modal, document.activeElement);
+        requestAnimationFrame(() => {
+            if (!modal.classList.contains('active') || modal.contains(document.activeElement)) return;
+            const target = modal.querySelector('.modal-close') || modal.querySelector('button, [href], input, select, textarea');
+            target?.focus({ preventScroll: true });
+        });
+    } else {
+        const back = dialogReturnFocus.get(modal);
+        dialogReturnFocus.delete(modal);
+        if (back && document.contains(back) && typeof back.focus === 'function') back.focus({ preventScroll: true });
+    }
+}
+
+function setupDialogs() {
+    enhanceDialogs();
+    if (dialogsReady) return;
+    dialogsReady = true;
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const modal = topOpenDialog();
+        if (!modal || modal.hasAttribute('data-modal-static')) return;
+        event.preventDefault();
+        dismissDialog(modal);
+    });
+    document.addEventListener('click', (event) => {
+        const dismiss = event.target.closest('[data-dialog-dismiss]');
+        if (dismiss) {
+            dismissDialog(dismiss.closest('.modal'));
+            return;
+        }
+        const modal = event.target.classList?.contains('modal') ? event.target : null;
+        if (modal && modal === topOpenDialog() && !modal.hasAttribute('data-modal-static')) dismissDialog(modal);
+    });
+    // Dialogs added later (rejoin prompt, confirm sheet) get the same treatment.
+    new MutationObserver(records => {
+        for (const record of records) {
+            if (record.type === 'childList') {
+                record.addedNodes.forEach(node => {
+                    if (node.nodeType !== 1) return;
+                    if (node.classList.contains('modal')) enhanceDialog(node);
+                    else if (node.querySelector) enhanceDialogs(node);
+                });
+            } else if (record.target.classList?.contains('modal')) {
+                const opened = record.target.classList.contains('active');
+                const was = /\bactive\b/.test(record.oldValue || '');
+                if (opened !== was) trackDialogFocus(record.target, opened);
+            }
+        }
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+}
+
+// The in-app confirm: a small sheet with the question, a confirm and a Cancel.
+// Resolves true when confirmed; Escape, the backdrop and Cancel resolve false.
+function confirmDialog({ title, message = '', confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false } = {}) {
+    return askDialog({ title, message, confirmLabel, cancelLabel, danger });
+}
+
+// The in-app prompt: resolves the trimmed text, or null when cancelled.
+function promptDialog({ title, label, value = '', confirmLabel = 'Save', maxLength } = {}) {
+    return askDialog({ title, confirmLabel, cancelLabel: 'Cancel', field: { label: label || title, value, maxLength } });
+}
+
+function askDialog({ title, message, confirmLabel, cancelLabel, danger, field }) {
+    setupDialogs();
+    document.getElementById('confirmDialog')?.remove();
+    const modal = document.createElement('div');
+    modal.className = 'modal confirm-dialog';
+    modal.id = 'confirmDialog';
+    modal.innerHTML = `
+        <div class="modal-content">
+            <div class="modal-header" id="confirmDialogTitle">${escapeHtml(title || 'Are you sure?')}</div>
+            ${message ? `<p class="modal-hint">${escapeHtml(message)}</p>` : ''}
+            ${field ? `
+                <div class="form-group">
+                    <label for="confirmDialogInput">${escapeHtml(field.label)}</label>
+                    <input type="text" id="confirmDialogInput" value="${escapeHtml(field.value)}" autocomplete="off"${field.maxLength ? ` maxlength="${Number(field.maxLength)}"` : ''}>
+                </div>` : ''}
+            <div class="sheet-actions">
+                <button type="button" class="btn ${danger ? 'btn-danger is-confirm' : 'btn-primary'}" data-confirm-ok>${escapeHtml(confirmLabel)}</button>
+                <button type="button" class="btn btn-secondary" data-dialog-cancel>${escapeHtml(cancelLabel)}</button>
+            </div>
+        </div>`;
+    document.body.appendChild(modal);
+    enhanceDialog(modal);
+    return new Promise(resolve => {
+        const input = modal.querySelector('#confirmDialogInput');
+        const finish = (answer) => {
+            modal.classList.remove('active');
+            setTimeout(() => modal.remove(), 0);
+            resolve(answer);
+        };
+        modal.querySelector('[data-confirm-ok]').addEventListener('click', () => finish(field ? input.value.trim() : true));
+        modal.querySelector('[data-dialog-cancel]').addEventListener('click', () => finish(field ? null : false));
+        input?.addEventListener('keydown', event => {
+            if (event.key === 'Enter') { event.preventDefault(); finish(input.value.trim()); }
+        });
+        modal.classList.add('active');
+        requestAnimationFrame(() => (input || modal.querySelector('[data-confirm-ok]')).focus({ preventScroll: true }));
+    });
+}
+
+// A refusal or a missing field, said inside the sheet it belongs to (above its
+// buttons, announced by screen readers). An empty message clears it.
+function showSheetError(modalOrId, message) {
+    const modal = typeof modalOrId === 'string' ? document.getElementById(modalOrId) : modalOrId;
+    if (!modal) {
+        if (message) showToast(message, 'error');
+        return;
+    }
+    const content = modal.querySelector('.modal-content') || modal;
+    let note = content.querySelector(':scope > .sheet-error');
+    if (!message) {
+        note?.remove();
+        return;
+    }
+    if (!note) {
+        note = document.createElement('p');
+        note.className = 'sheet-error';
+        note.setAttribute('role', 'alert');
+        const actions = content.querySelector(':scope > .sheet-actions');
+        if (actions) actions.before(note); else content.appendChild(note);
+    }
+    note.textContent = message;
+}
+
+// Where a failed action is reported: in the open sheet if there is one, else a toast.
+function reportActionError(message) {
+    const modal = topOpenDialog();
+    if (modal && modal.id !== 'confirmDialog') showSheetError(modal, message);
+    else showToast(message, 'error');
+}
+
+if (typeof document !== 'undefined' && document.addEventListener) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupDialogs);
+    else setupDialogs();
 }
 
 if (typeof module !== 'undefined' && module.exports) {

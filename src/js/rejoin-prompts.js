@@ -19,6 +19,8 @@
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.setAttribute('aria-labelledby', 'rejoinPromptTitle');
+        // Another player is waiting on an answer, so Escape and the backdrop don't dismiss it.
+        modal.setAttribute('data-modal-static', '');
         modal.innerHTML = `
             <div class="modal-content">
                 <div class="modal-header" id="rejoinPromptTitle">Rejoin request</div>

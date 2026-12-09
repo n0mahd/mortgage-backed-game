@@ -125,15 +125,21 @@ function applyAction(inputState, actorUserId, action, options = {}) {
     // A host who only watches (no seat) still runs the host controls.
     const actor = state.players.find(player => player.userId === actorUserId)
         || (options.hostId && options.hostId === actorUserId && HOST_ACTION_TYPES.has(type) ? { userId: actorUserId, name: 'Host' } : null);
-    if (!actor) throw new GameRuleError(403, 'Actor is not a player in this game');
-    if (state.ended && type !== 'host_end_game') throw new GameRuleError(400, 'Game has already ended');
-    if (actor.bankrupt && !HOST_ACTION_TYPES.has(type)) throw new GameRuleError(403, 'Bankrupt player cannot act');
-    if (state.paused && !HOST_ACTION_TYPES.has(type)) throw new GameRuleError(400, 'Game is paused');
+    if (!actor) throw new GameRuleError(403, "You're not in this game.");
+    if (state.ended && type !== 'host_end_game') throw new GameRuleError(400, 'The game is over.');
+    if (actor.bankrupt && !HOST_ACTION_TYPES.has(type)) throw new GameRuleError(403, "You're out of the game.");
+    if (state.paused && !HOST_ACTION_TYPES.has(type)) throw new GameRuleError(400, 'The game is paused.');
 
     const finish = () => {
         syncDerivedPortfolios(state);
         const invariant = validateStateInvariants(state);
-        if (invariant) throw new GameRuleError(400, invariant);
+        if (invariant) {
+            // A broken ledger is our bug, not the player's: they hear that nothing
+            // changed; the detail stays on the error for the server log and tests.
+            const error = new GameRuleError(400, 'Something went wrong, so nothing changed. Refresh and try again.');
+            error.detail = invariant;
+            throw error;
+        }
         return { state, events };
     };
 
@@ -152,13 +158,13 @@ function applyAction(inputState, actorUserId, action, options = {}) {
         }
     }
     if (state.auction?.status === 'open' && !AUCTION_OPEN_ACTION_TYPES.has(type)) {
-        throw new GameRuleError(400, 'Resolve auction before other actions');
+        throw new GameRuleError(400, 'Finish the auction first.');
     }
 
     const rule = Object.hasOwn(ACTIONS, type) ? ACTIONS[type] : null;
-    if (!rule) throw new GameRuleError(400, 'Unknown action type');
+    if (!rule) throw new GameRuleError(400, "That move isn't available.");
     if (rule.turn && state.players[state.currentPlayerIndex]?.userId !== actorUserId) {
-        throw new GameRuleError(403, 'Not the current player');
+        throw new GameRuleError(403, `It's ${state.players[state.currentPlayerIndex]?.name || 'another player'}'s turn.`);
     }
     if (rule.host) requireHost(options, actorUserId);
     rule.run({ state, actor, payload, events, options });

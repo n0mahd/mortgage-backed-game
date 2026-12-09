@@ -5,7 +5,7 @@
 const { v4: uuidv4 } = require('uuid');
 const loans = require('./loans');
 const { HOUSE_COSTS } = require('./board');
-const { makeEvent, log, roundCents, positiveNumber, GameRuleError } = require('./util');
+const { makeEvent, log, roundCents, positiveNumber, GameRuleError, notEnoughCash, dollars } = require('./util');
 const {
     calculateCorporationAssetValue,
     calculateCorporationShareValue,
@@ -50,8 +50,10 @@ function borrowingCapacity(state, borrower, exceptDebts = new Set()) {
 function requireBorrowingCapacity(state, borrower, amount, exceptDebts) {
     const capacity = borrowingCapacity(state, borrower, exceptDebts);
     if (amount > capacity.available) {
-        const owes = capacity.owed > 0 ? `, less the $${capacity.owed.toFixed(2)} already owed` : '';
-        throw new GameRuleError(400, `You can borrow up to $${capacity.available.toFixed(2)}: loans can total 90% of the $${capacity.bookValue.toFixed(2)} book value of ${borrower.userId ? 'your properties and shares' : 'the corporation\'s properties'}${owes}.`);
+        const who = borrower.userId ? 'You' : (borrower.ticker || 'It');
+        const owns = borrower.userId ? 'you own' : 'it owns';
+        const owes = capacity.owed > 0 ? `, less the ${dollars(capacity.owed)} already owed` : '';
+        throw new GameRuleError(400, `${who} can borrow up to ${dollars(capacity.available)}: loans can total 90% of the ${dollars(capacity.bookValue)} ${owns}${owes}.`);
     }
 }
 
@@ -89,10 +91,10 @@ function issueDebt(state, player, payload, events) {
     const issuerType = payload.issuerType === 'corporation' ? 'corporation' : 'player';
     if (issuerType === 'corporation') {
         const corp = state.corporations.find(c => c.id === payload.corpId);
-        if (!corp) throw new GameRuleError(404, 'Corporation not found');
-        if (corp.insolvent) throw new GameRuleError(400, 'Corporation is insolvent');
+        if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+        if (corp.insolvent) throw new GameRuleError(400, 'That company went bust.');
         if (!controlsCorporation(corp, player.userId)) {
-            throw new GameRuleError(403, 'Only the chairman or controlling shareholder can issue corporation debt');
+            throw new GameRuleError(403, "Only the company's chairman can borrow for it.");
         }
         requireBorrowingCapacity(state, corp, amount);
         corp.debts.push({ id: `debt-${uuidv4()}`, principal: amount, ...terms, issueDate: new Date().toISOString(), issuerType: 'corporation' });
@@ -121,15 +123,15 @@ function refinanceDebt(state, player, payload, events) {
     const { interestRate, termTurns } = terms;
     const borrower = findBorrower(state, player, payload);
     const { account } = borrower;
-    if (account.insolvent) throw new GameRuleError(400, 'Corporation is insolvent');
+    if (account.insolvent) throw new GameRuleError(400, 'That company went bust.');
 
     const selectedDebts = resolveSelectedDebts(account, payload);
-    if (!selectedDebts.length) throw new GameRuleError(400, 'Select at least one debt to refinance');
+    if (!selectedDebts.length) throw new GameRuleError(400, 'Pick at least one loan to refinance.');
 
     const payoffAmount = roundCents(selectedDebts.reduce((sum, debt) => {
         const principal = Number(debt.principal || 0);
         if (!Number.isFinite(principal) || principal <= 0) {
-            throw new GameRuleError(400, 'Selected debts must have positive principal');
+            throw new GameRuleError(400, 'Pick a loan with a balance.');
         }
         return sum + principal;
     }, 0));
@@ -193,7 +195,7 @@ function resolveSelectedDebts(account, payload) {
         const debt = ref.id
             ? debts.find(item => item.id === ref.id)
             : debts[Number(ref.index)];
-        if (!debt) throw new GameRuleError(404, 'Debt not found');
+        if (!debt) throw new GameRuleError(404, "That loan isn't open any more.");
         const index = debts.indexOf(debt);
         if (seenIndexes.has(index)) return;
         seenIndexes.add(index);
@@ -207,9 +209,9 @@ function resolveSelectedDebts(account, payload) {
 function findBorrower(state, player, payload) {
     if (payload.corpId) {
         const corp = state.corporations.find(c => c.id === payload.corpId);
-        if (!corp) throw new GameRuleError(404, 'Corporation not found');
+        if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
         if (!controlsCorporation(corp, player.userId)) {
-            throw new GameRuleError(403, 'Only the chairman or controlling shareholder can manage corporation debt');
+            throw new GameRuleError(403, "Only the company's chairman can manage its loans.");
         }
         return { account: corp, corp, cashFlowId: corp.id, name: corp.ticker, eventName: `[${corp.ticker}]` };
     }
@@ -221,7 +223,7 @@ function findBorrowerLoan(state, player, payload) {
     const borrower = findBorrower(state, player, payload);
     const debts = borrower.account.debts || [];
     const debt = debts.find(d => d.id === payload.debtId) || (borrower.corp ? null : debts[Number(payload.debtIndex)]);
-    if (!debt) throw new GameRuleError(404, 'Debt not found');
+    if (!debt) throw new GameRuleError(404, "That loan isn't open any more.");
     return { debt, ...borrower };
 }
 
@@ -230,7 +232,7 @@ function payDebt(state, player, payload, events) {
     const { debt, account, cashFlowId, name, eventName } = findBorrowerLoan(state, player, payload);
     // Paying more than is owed only settles the debt; the rest stays in cash.
     amount = Math.min(amount, roundCents(debt.principal));
-    if (Number(account.cash || 0) < amount) throw new GameRuleError(400, 'Insufficient funds');
+    if (Number(account.cash || 0) < amount) throw notEnoughCash(account.cash, amount);
     account.cash = roundCents(Number(account.cash || 0) - amount);
     debt.principal = roundCents(debt.principal - amount);
     const paidOff = debt.principal < 0.005;

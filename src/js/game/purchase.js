@@ -9,7 +9,7 @@ async function buyLandedProperty() {
         await openBuyPropertyModal();
         return;
     }
-    await submitGameAction('buy_property', {}, { errorText: 'Failed to purchase property' });
+    await submitGameAction('buy_property', {}, { errorText: "Couldn't buy it. Nothing changed." });
 }
 
 // Open Buy Property Modal
@@ -37,22 +37,19 @@ async function openBuyPropertyModal() {
         return;
     }
 
-    const propertiesHtml = `
-        <div class="property-card" data-property-id="${escapeHtml(property.id)}">
-            <div class="property-color" style="background-color: ${escapeHtml(getPropertyColorValue(property.color))}"></div>
-            <div class="property-name">${escapeHtml(property.name)}</div>
-            <div class="property-price">${formatMoney(property.price)}</div>
-        </div>
-    `;
+    // The title deed: colour band, name and price, the rent ladder, then the set,
+    // what it adds to borrowing and the cash it leaves.
+    const propertiesHtml = renderSquareCardShell({
+        name: property.name,
+        kind: `${formatMoney(property.price)}`,
+        color: getPropertyColorValue(property.color),
+        body: `<div class="square-card-body">${renderRentLadder(gameState, property, currentUser.id)}${renderDeedFacts(gameState, property, currentPlayerData)}</div>`,
+    }).replace('<section class="square-card', `<section data-property-id="${escapeHtml(property.id)}" class="square-card buy-deed`);
 
     selectedPropertyId = property.id;
     document.getElementById('availableProperties').innerHTML = propertiesHtml;
     // With companies to buy for, "Who's buying?" shows each buyer's cash after.
-    const cash = Number(currentPlayerData?.cash || 0);
-    const runsCompanies = ShareDeals.corporationsRunBy(gameState, currentUser.id).length > 0;
-    document.getElementById('buyPropertyHint').textContent = runsCompanies
-        ? 'Auction: everyone bids, the high bid wins.'
-        : `Buying leaves you ${formatMoney(cash - property.price)}. Auction: everyone bids, the high bid wins.`;
+    document.getElementById('buyPropertyHint').textContent = '';
     renderBuyForChoices(property);
     openModal('buyPropertyModal');
 }
@@ -85,8 +82,8 @@ function renderBuyForChoices(property) {
             const cash = Number(corp.cash || 0);
             const short = cash < property.price;
             const detail = short
-                ? `Treasury has ${formatMoney(cash)}, not enough.`
-                : `Treasury ${formatMoney(cash)} → ${formatMoney(cash - property.price)}.${completes(corp) ? ` Completes the ${property.color} group for ${corp.ticker}.` : ''}`;
+                ? `Has ${formatMoney(cash)}, not enough.`
+                : `Cash ${formatMoney(cash)} → ${formatMoney(cash - property.price)}${completes(corp) ? ` · completes the ${property.color.toLowerCase()} set` : ''}`;
             return option(corp.id, corp.ticker, detail, short, false);
         }).join('')}
     `;
@@ -95,35 +92,30 @@ function renderBuyForChoices(property) {
 let selectedPropertyId = null;
 
 async function confirmPurchase() {
-    if (!selectedPropertyId) {
-        alert('Please select a property');
-        return;
-    }
-
     // Re-validate: property must be at player's current position and unowned
     const position = currentPlayerData.position || 0;
     const square = BOARD_SQUARES[position];
-    if (!square || square.propertyId !== selectedPropertyId) {
-        alert('You can only buy the property you landed on.');
+    if (!selectedPropertyId || !square || square.propertyId !== selectedPropertyId) {
+        showSheetError('buyPropertyModal', 'You can only buy the property you landed on.');
         return;
     }
     const gameState = currentGame.game_state;
     const property = gameState.properties.find(p => p.id === selectedPropertyId);
     if (!property || property.ownerId) {
-        alert('This property is not available for purchase.');
+        showSheetError('buyPropertyModal', 'Someone already owns it.');
         return;
     }
 
     const corpId = document.querySelector('#buyForChoices input[name="buyFor"]:checked')?.value || '';
     await submitGameAction('buy_property', corpId ? { corpId } : {}, {
-        errorText: 'Failed to purchase property',
+        errorText: "Couldn't buy it. Nothing changed.",
         onSaved: closeBuyPropertyModal,
     });
 }
 
 async function startAuctionFromPurchase() {
     await submitGameAction('start_auction', {}, {
-        errorText: 'Failed to start auction',
+        errorText: "Couldn't start the auction. Nothing changed.",
         onSaved: closeBuyPropertyModal,
     });
 }
@@ -143,14 +135,21 @@ async function placeAuctionBid() {
         return;
     }
 
-    await submitGameAction('place_bid', { amount }, { errorText: 'Failed to place bid' });
+    await submitGameAction('place_bid', { amount }, { errorText: "Couldn't place the bid. Nothing changed." });
 }
 
 async function passAuction() {
-    await submitGameAction('pass_auction', {}, { errorText: 'Failed to pass auction' });
+    await submitGameAction('pass_auction', {}, { errorText: "Couldn't pass. Nothing changed." });
 }
 
 async function hostCancelAuction() {
-    if (!confirm('Cancel this auction? No property or cash will move.')) return;
-    await submitGameAction('host_cancel_auction', {}, { errorText: 'Failed to cancel auction' });
+    const ok = await confirmDialog({
+        title: 'Cancel this auction?',
+        message: 'No property or cash moves.',
+        confirmLabel: 'Cancel auction',
+        cancelLabel: 'Keep it',
+        danger: true,
+    });
+    if (!ok) return;
+    await submitGameAction('host_cancel_auction', {}, { errorText: "Couldn't cancel the auction. Nothing changed." });
 }

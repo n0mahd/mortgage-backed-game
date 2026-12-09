@@ -3,7 +3,7 @@
 // real MCP endpoint with the key from the invite, and the host can rename and
 // revoke it.
 const { test, expect } = require('@playwright/test');
-const { BASE, BASE_API, loginPage } = require('./helpers');
+const { BASE, BASE_API, loginPage, confirmInApp } = require('./helpers');
 
 async function mcpCall(request, name, args) {
     const res = await request.post(`${BASE_API}/mcp`, {
@@ -69,13 +69,13 @@ test.describe('Agent invites', () => {
         await expect(inviteRow).toContainText('Joined');
         await expect(page.locator('#start-game-btn')).toBeEnabled();
 
-        page.once('dialog', dialog => dialog.accept('Claude B'));
         await page.locator('[data-agent-seat-rename]').click();
+        await confirmInApp(page, { value: 'Claude B' });
         await expect(page.locator('#players-list')).toContainText('Claude B');
         await expect(inviteRow.locator('strong')).toHaveText('Claude B');
 
-        page.once('dialog', dialog => dialog.accept());
         await page.locator('[data-agent-seat-revoke]').click();
+        await confirmInApp(page);
         await expect(page.locator('#players-list')).not.toContainText('Claude B');
         await expect(page.locator('#agent-invite-list')).toBeEmpty();
         const revoked = await mcpCall(request, 'get_game_state', { agent_key: key });

@@ -210,7 +210,7 @@ describe('MCP agent play', () => {
             const ended = await call(agent, 'take_action', { agent_key: invite.key, type: 'end_turn' });
             expect(ended.state.current_turn).toMatchObject({ player: 'Host', is_you: false });
             const wrongTurn = await call(agent, 'take_action', { agent_key: invite.key, type: 'roll_dice' });
-            expect(wrongTurn.error).toBe('Error: Not the current player');
+            expect(wrongTurn.error).toBe("Error: It's Host's turn.");
 
             const game = await request(app).get(`/api/games/by-room/${host.roomId}`).set('Authorization', `Bearer ${host.token}`).expect(200);
             expect(game.body.game_state.properties.find(prop => prop.id === 'prop-1').ownerName).toBe('Robo');

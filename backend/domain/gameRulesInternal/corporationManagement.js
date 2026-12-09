@@ -23,6 +23,7 @@ const {
     roundCents,
     positiveNumber,
     GameRuleError,
+    notEnoughCash,
 } = require('./util');
 const {
     requireWholeBuiltGroups,
@@ -55,8 +56,8 @@ const {
 // rounded to the nearest share, so stakes can move by up to half a share.
 function addToCorporation(state, player, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} is insolvent and cannot take property`);
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} went bust, so it can't take property.`);
     if (!controlsCorporation(corp, player.userId)) {
         throw new GameRuleError(403, `You don't run ${corp.ticker}. To put a property into it, offer it to ${corp.chairmanName || 'the chairman'} in a trade.`);
     }
@@ -125,12 +126,12 @@ function issueContributionShares(state, corp, player, newShares) {
 // (issueShares), so the other holders keep their value.
 function payIntoCorporation(state, player, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.toCorpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (payload.fromPlayerId && payload.fromPlayerId !== player.userId) throw new GameRuleError(403, 'Payment must be sent by actor');
-    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} is insolvent and cannot take payments`);
-    if (corporationClosed(corp)) throw new GameRuleError(400, `${corp.ticker} merged into ${corp.mergedInto?.ticker || 'another corporation'} and cannot take payments`);
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (payload.fromPlayerId && payload.fromPlayerId !== player.userId) throw new GameRuleError(403, 'You can only send your own cash.');
+    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} went bust, so it can't take payments.`);
+    if (corporationClosed(corp)) throw new GameRuleError(400, `${corp.ticker} merged into ${corp.mergedInto?.ticker || 'another company'}, so it can't take payments`);
     const amount = positiveNumber(payload.amount, 'amount');
-    if (player.cash < amount) throw new GameRuleError(400, 'Insufficient funds');
+    if (player.cash < amount) throw notEnoughCash(player.cash, amount);
     requireNoOpenClaim(state, player, `pay into ${corp.ticker}`);
     let newShares = 0;
     if (payload.issueShares === true) {
@@ -160,7 +161,7 @@ function payIntoCorporation(state, player, payload, events) {
 // open to them, since selling its shares is how a built group raises cash.)
 function requireNoOpenClaim(state, player, what) {
     if (getBankruptcyClaim(state, player.userId)) {
-        throw new GameRuleError(400, `You owe an unpaid claim, so you can't ${what} until it's paid`);
+        throw new GameRuleError(400, `Pay what you owe first, then you can ${what}.`);
     }
 }
 
@@ -176,15 +177,15 @@ function setRentPolicy(state, player, payload, events) {
     // roll, so you can't switch after seeing where you landed.
     const ownTurn = state.players[state.currentPlayerIndex]?.userId === player.userId;
     if (ownTurn && hasMovedThisTurn(state, player)) {
-        throw new GameRuleError(400, `${corp.ticker}'s rent policy can't change after you roll. Switch it before you roll, or after your turn`);
+        throw new GameRuleError(400, `${corp.ticker}'s rent policy is locked once you roll. Switch it next turn, before you roll.`);
     }
-    if (corp.rentPolicy === policy) throw new GameRuleError(400, `${corp.ticker} is already in ${policy} mode`);
+    if (corp.rentPolicy === policy) throw new GameRuleError(400, `${corp.ticker} is already on ${policy === 'payout' ? 'Payout' : 'Reinvest'}.`);
     applyRentPolicy(state, corp, policy, player, events, 'chairman');
 }
 
 function requireRentPolicy(value) {
     const policy = String(value || '');
-    if (!['payout', 'reinvest'].includes(policy)) throw new GameRuleError(400, "Rent policy must be 'payout' or 'reinvest'");
+    if (!['payout', 'reinvest'].includes(policy)) throw new GameRuleError(400, 'Pick Payout or Reinvest.');
     return policy;
 }
 
@@ -213,8 +214,8 @@ function normalizeRentPolicyVote(vote) {
 }
 
 function shareholderForVote(state, corp, player) {
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} is insolvent`);
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} went bust.`);
     if (sharesFor(corp, player.userId) <= 0) throw new GameRuleError(403, `Only ${corp.ticker} shareholders can vote on its rent policy`);
 }
 
@@ -222,7 +223,7 @@ function proposeRentPolicyChange(state, player, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.corpId);
     shareholderForVote(state, corp, player);
     const policy = requireRentPolicy(payload.policy);
-    if (corp.rentPolicy === policy) throw new GameRuleError(400, `${corp.ticker} is already in ${policy} mode`);
+    if (corp.rentPolicy === policy) throw new GameRuleError(400, `${corp.ticker} is already on ${policy === 'payout' ? 'Payout' : 'Reinvest'}.`);
     corp.rentPolicyVote = {
         policy,
         proposedById: player.userId,
@@ -292,11 +293,11 @@ function payDividend(state, player, payload, events) {
 // at book value only, since nobody independent would approve their price.
 function offerPropertyToCorporation(state, player, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} is insolvent and cannot take property`);
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} went bust, so it can't take property.`);
     if (!corp.chairmanId) throw new GameRuleError(400, `${corp.ticker} has no chairman to accept an offer`);
     if (controlsCorporation(corp, player.userId)) {
-        throw new GameRuleError(400, `You run ${corp.ticker}. Add your own properties with "Add properties", at book value.`);
+        throw new GameRuleError(400, `You run ${corp.ticker}. Add your own properties with "Add properties", at fair value.`);
     }
     const assetIds = uniqueIds(payload.assetIds);
     const terms = propertyOfferTerms(payload);
@@ -347,7 +348,7 @@ function validatePropertyOffer(state, corp, offerer, assetIds, terms) {
 
 function findPendingPropertyOffer(state, offerId) {
     const offer = (state.propertyOffers || []).find(item => item.id === offerId && item.status === 'pending');
-    if (!offer) throw new GameRuleError(404, 'Pending property offer not found');
+    if (!offer) throw new GameRuleError(404, 'That offer has closed.');
     if (isExpired(offer)) throw new GameRuleError(400, 'That property offer has expired');
     return offer;
 }
@@ -384,7 +385,7 @@ function respondPropertyOffer(state, actor, payload, events) {
         log(state, `${actor.name} countered: ${propertyNames(state, offer.assetIds)} to ${offer.ticker} for $${offer.price.toFixed(2)} in ${offer.payWith === 'cash' ? 'treasury cash' : 'new shares'}`);
         return;
     }
-    if (response !== 'accept') throw new GameRuleError(400, "Response must be 'accept', 'decline' or 'counter'");
+    if (response !== 'accept') throw new GameRuleError(400, "That move isn't available.");
     acceptPropertyOffer(state, actor, offer, corp, offerer, events);
 }
 

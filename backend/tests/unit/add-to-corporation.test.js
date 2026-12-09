@@ -198,7 +198,7 @@ describe('adding properties to an existing corporation', () => {
     test('an insolvent corporation cannot take property', () => {
         const state = mbsState();
         state.corporations[0].insolvent = true;
-        expectRefused(() => add(state, 'alice', { assetIds: [ILLINOIS] }), /insolvent/);
+        expectRefused(() => add(state, 'alice', { assetIds: [ILLINOIS] }), /went bust/);
     });
 
     test('loans pledge nothing, so a borrower can still put any property in', () => {
@@ -222,7 +222,7 @@ describe('adding properties to an existing corporation', () => {
     test('a player owing an unpaid claim cannot shelter property in a corporation', () => {
         const state = mbsState();
         state.bankruptcyClaims = { alice: { debtorId: 'alice', amountOwed: 500, paidAmount: 0, unpaidAmount: 500, creditorType: 'bank' } };
-        expectRefused(() => add(state, 'alice', { assetIds: [ILLINOIS] }), /unpaid claim/);
+        expectRefused(() => add(state, 'alice', { assetIds: [ILLINOIS] }), /Pay what you owe first/);
     });
 
     test('a majority holder who is not chairman can add, and gains no automatic chair change', () => {
@@ -305,14 +305,14 @@ describe('paying cash into a corporation', () => {
 
     test('refused without the cash, for an insolvent company, or when shares cannot be priced', () => {
         const state = mbsState();
-        expectRefused(() => pay(state, 'alice', { amount: 999999 }), /Insufficient funds/);
+        expectRefused(() => pay(state, 'alice', { amount: 999999 }), /Not\ enough\ cash/);
         expectRefused(() => pay(state, 'alice', { amount: 10, issueShares: true }), /less than half/);
         const broke = mbsState();
         broke.corporations[0].debts.push({ id: 'debt-x', principal: 1500, interestRate: 5 });
         expectRefused(() => pay(broke, 'alice', { amount: 240, issueShares: true }), /can't be priced/);
         const insolvent = mbsState();
         insolvent.corporations[0].insolvent = true;
-        expectRefused(() => pay(insolvent, 'alice', { amount: 10 }), /insolvent/);
+        expectRefused(() => pay(insolvent, 'alice', { amount: 10 }), /went bust/);
     });
 
     test('is listed as a legal action for a company', () => {

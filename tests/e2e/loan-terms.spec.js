@@ -90,7 +90,7 @@ test('the host sets the loan rate and Pass GO in the waiting room', async ({ pag
     expect(game.game_state.settings.passGoAmount).toBe(250);
     await page.click('.nav-tab[data-section="game"]');
     await page.click('#game [data-game-action="open-debt"]');
-    await expect(page.locator('#loanRatesHint')).toContainText('4.5% interest per turn.');
+    await expect(page.locator('#loanRatesHint')).toContainText('4.5% / turn');
 });
 
 test('a rate out of range is refused before the game starts', async ({ page, request }) => {
@@ -114,8 +114,9 @@ test('take a loan on a chosen term, change autopay and pay it off', async ({ pag
     await page.click('#game [data-game-action="open-debt"]');
     await expect(page.locator('#debtAction')).toHaveValue('issue');
     // Alice owns only Boardwalk ($400): her loans can total $360.
-    await expect(page.locator('#loanLimit')).toContainText('90% of the $400 book value of your properties and shares $360');
     await expect(page.locator('#loanLimit')).toContainText('You can borrow up to $360');
+    await expect(page.locator('#loanLimit')).toContainText('0% of the $400 you own');
+    await expect(page.locator('#loanLimit')).toContainText('Max 90%');
     await page.fill('#loanAmount', '300');
     // Terms of 5 to 30 turns in steps of 5 are in the dropdown, all at the one rate.
     await expect(page.locator('#loanTerm option')).toHaveText(['5 turns', '10 turns', '15 turns', '20 turns', '25 turns', '30 turns']);

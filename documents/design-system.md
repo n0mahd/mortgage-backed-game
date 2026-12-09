@@ -1,11 +1,12 @@
-# Design System: "Term Sheet"
+# Design System: "Light Banknote Tabletop"
 
 The visual and interaction rules for every screen of Mortgage Backed Monopoly. The palette, voice, and
 brand rationale come from `documents/brand-book.md`; this page covers how they become UI.
 
 - Tokens: `src/css/tokens.css`. Load it before `src/css/style.css` on every page.
 - Components: `src/css/style.css` (one stylesheet for all pages).
-- Presentation helpers: `src/js/ui.js` (`formatMoney`, `playerInitials`, `renderDicePair`, `showToast`, `escapeHtml`, `copyText`).
+- Presentation helpers: `src/js/ui.js` (`formatMoney`, `playerInitials`, `renderDicePair`, `showToast`, `escapeHtml`, `copyText`),
+  and the dialog helpers (`setupDialogs`, `openDialog`, `confirmDialog`, `promptDialog`, `showSheetError`, `reportActionError`).
 - Specimen: `design-system.html` renders every component against real tokens.
 - Turn alerts: `src/js/turn-notifications.js` (state and Web Push), `home-screen.html` with
   `src/js/home-screen.js` (Add to Home Screen handoff).
@@ -18,24 +19,32 @@ The thing the game needs from you sits under your thumb.
 
 ## Concept
 
-The interface is financial paper. Pages are cool banknote paper, money is engraved, and properties are
-title deeds. One element is allowed to be bold: the **turn ticket**, a forest-green note with a guilloché
-texture, a thin gold engraved frame, and your cash in large Besley numerals. Everything around it stays
-quiet, native, and flat.
+A sunlit board game on a banknote tabletop. The page is cool mint felt, cards and sheets are warm ivory
+paper, money is engraved, and properties are title deeds with their street colour. One element is allowed
+to be bold: the **turn ticket**, a forest-green note with a guilloché texture, a thin brass engraved
+frame, and your cash in large Besley numerals. Everything around it stays quiet, native, and flat.
+
+**Light only.** There is no dark theme and there never will be: this is a game, not a dev portal.
+`tokens.css` declares `color-scheme: only light` and every page has
+`<meta name="color-scheme" content="only light">`, so Android Chrome and Samsung Internet never
+auto-darken the paper. Never add `prefers-color-scheme: dark` rules. `tests/e2e/ux-guardrails.spec.js`
+checks all of this.
 
 ## Color
 
 | Token | Hex | Use |
 |---|---|---|
-| `--paper` | `#ECF1EC` | Page background |
-| `--note` | `#FAFCF9` | Grouped surfaces, inputs, sheets' cards |
-| `--ink` / `--ink-2` / `--ink-3` | `#12261C` / `#3F5247` / `#596A5F` | Text: primary, secondary, tertiary |
-| `--rule` / `--rule-strong` | `#D3DDD5` / `#B9C7BD` | Row hairlines / input borders |
+| `--paper` / `--paper-deep` | `#E7EFEA` / `#DCE7E0` | Page background (mint felt) / pressed rows, tracks |
+| `--note` | `#FCF9F2` | Grouped surfaces, inputs, sheets' cards (ivory paper) |
+| `--deed` | `#FFFFFF` | Title deeds, chips and cards that sit on the paper |
+| `--ink` / `--ink-2` / `--ink-3` | `#14241C` / `#3D5045` / `#56675C` | Text: primary, secondary, tertiary |
+| `--rule` / `--rule-strong` | `#D5DED5` / `#B6C5BA` | Row hairlines / input borders |
 | `--forest` | `#1B4332` | Chrome: tab bar, turn ticket, invite code |
 | `--emerald` | `#2D6A4F` | Primary action |
 | `--mint-wash` | `#DCEFE2` | Secondary buttons, selected rows |
-| `--gold` / `--gold-bright` / `--gold-wash` | `#86600A` / `#D4A017` / `#F6EDD3` | Premium only: monopolies, jail card, auctions, current step |
-| `--gold-ink` / `--gold-press` | `#6B4D07` / `#BF9014` | Text on gold-wash surfaces / pressed gold buttons |
+| `--gold` / `--gold-bright` / `--gold-wash` | `#7E5A12` / `#C89B3C` / `#F5ECD6` | Antique brass: monopolies, jail card, auctions, the square you're on, a vote waiting |
+| `--brass` / `--gold-ink` / `--gold-press` | `#B8892D` / `#654A0E` / `#B8892D` | Engraved brass rules / text on gold-wash / pressed brass buttons |
+| `--street-*` | board colours | Street colours as tokens (`--street-brown` … `--street-utility`), the same values as `PROP_COLORS` |
 | `--on-dark` | `#FFFFFF` | Text on forest, emerald, danger and player-color fills |
 | `--danger` / `--danger-wash` | `#B42318` / `#FBE7E4` | Bankruptcy, money owed, End Game |
 
@@ -44,6 +53,7 @@ Rules:
 - Gold marks something valuable or time-sensitive. One gold element per view is the norm.
 - Board property colors (`PROP_COLORS` in `board.js`) and player colors (`PLAYER_COLORS`) are game data,
   not brand colors. Show them as deed bands, swatches, and avatars only.
+- Primary buttons are forest/emerald on paper; brass (`.btn-gold`) is the primary only on forest plates.
 - The one outside color is Safari's own blue (`--safari-blue`, `#007AFF`), scoped to `.home-screen-steps`
   and used only on the Share and Add to Home Screen glyphs, so people recognise the controls they're
   looking for in Safari. Don't use it anywhere else.
@@ -62,8 +72,12 @@ Rules:
 
 ## Layout
 
-- Mobile first: one column, `--page-max` 560px. At 900px and up the game becomes two columns (turn on the
-  left, players on the right) and the tab bar becomes a segmented control under the app bar.
+- Mobile first: one column, `--page-max` 560px. At 900px and up the tab bar becomes a segmented control
+  under the app bar and the game becomes two columns (turn on the left, players on the right).
+- **Desktop split tabletop** (1024px and up, section 20 of `style.css`): the live board fills the left
+  and the chosen tab (Game, Market or Recent events) is the rail on the right, one column. The Board tab
+  still opens the full board with its players and events. `game.js` keeps `body[data-section]` on the
+  chosen tab. The board's own Roll button hides in the split (the rail's dock has it).
 - Spacing is a 4pt grid (`--s1`…`--s10`). Page gutters are 16px.
 - Respect safe areas: `viewport-fit=cover` plus `--safe-top`/`--safe-bottom` on fixed chrome.
 - Corner radius encodes hierarchy: sheet 22 > group 14 > control 12 > deed 6; chips are pills.
@@ -77,7 +91,8 @@ Game screen (phone)
 ├──────────────────────────────┤
 │ ▓ Your turn            ⚀ ⚁  │ turn ticket: whose turn, dice,
 │ ▓ $612       Since last +$40 │ your cash, stub with the money
-│                              │ since your last turn
+│ ▓ Debt $300 │ Can borrow $90 │ since your last turn, KPI strip
+│ [▭][▭][■][▭][▭]              │ neighbourhood ribbon: 5 squares
 │ ┌ Vermont Ave · for sale ──┐ │ square card: the square landed on,
 │ │ Rent $6 · Set $12 · …    │ │ rent ladder or a stamp (−$20)
 │ [auction / debt warning]     │ warnings, pause, auction
@@ -85,7 +100,7 @@ Game screen (phone)
 │ Players  (you, then others)  │ one list, expand to details
 │ Host controls (host only)    │ dashed, away from turn actions
 ├──────────────────────────────┤
-│ [Auction]      [ Buy $100 ]  │ action dock (your turn only):
+│ [Auction] [Buy Vermont · $100]│ action dock (your turn only):
 │                              │ Roll Dice, Buy/Auction, End Turn
 ├──────────────────────────────┤
 │ Game Market Recent ev. Board │ tab bar
@@ -105,7 +120,7 @@ Press state scales to 0.97; there are no hover-only affordances.
 
 **Action dock** (`.turn-dock`, rendered by `renderActionButtons`). Fixed above the tab bar on your turn,
 holding only the moves the game needs next, each saying what it does and costs: `Roll Dice`; on an
-unowned property `Auction` + `Buy $200`; then `End Turn` (or `Pay $X & End Turn`, `Declare Bankruptcy`).
+unowned property `Auction` + `Buy Park Place · $350` (verb, object, price); then `End Turn` (or `Pay $X & End Turn`, `Declare Bankruptcy`).
 In Jail, `Roll Doubles` above `Pay $50` + `Use Card`. Nothing disabled is shown, and there is no dock
 off your turn or during an auction. Never put optional moves or host controls in the dock.
 
@@ -113,6 +128,18 @@ off your turn or during an auction. Never put optional moves or host controls in
 one-word label: Build, Trade, Borrow, IPO, Corps (and Vote while a rule vote waits on you). Only the
 moves you can take now appear; none is shown disabled. `.is-featured` (gold) marks Build when you own a
 full set and anything waiting on you, with a `.move-tool-count` for how many.
+
+**KPI strip** (`.ticket-kpis`, `renderTicketKpis`). Under the cash on the ticket: Debt, Can borrow and,
+on your turn when loans or a debt are settled, After End Turn. Cells with nothing to say are left out.
+
+**Neighbourhood ribbon** (`.hood`, `renderNeighborhood` in `turn-panel.js`). Five squares around the
+token in play, each a small deed (street colour band, short name, price or owner, tokens). The square
+in play has a brass ring. Tapping a square opens its details under the ribbon (rent ladder when for
+sale) with `Full board ↗`. Hidden from 1024px, where the board is beside the rail.
+
+**Title deed** (`renderSquareCardShell` + `renderRentLadder` + `renderDeedFacts`). The square card and
+the Buy sheet share it: band, rent ladder, then chips for set progress, what it adds to borrowing (90%
+of its price) and your cash after buying.
 
 **Host panel** (`renderHostPanel`). Pause/Resume and End Game, host only, dashed outline at the bottom
 of the game tab.
@@ -200,7 +227,7 @@ full width with the primary action first.
 `corporations.js`). Two levels. The list has one `.corp-summary` card per corporation: ticker, policy
 badge, share price, the viewer's role and stake, an ownership bar (`.corp-owners-bar`, one segment per
 shareholder in their player colour) and a gold line for anything waiting on the viewer. Tapping a card
-shows its detail: four stat tiles (`.corp-stats`), then panels for Overview (called "Run it" for the
+shows its detail: the ticker plate and three stat tiles (`.corp-stats`), then panels for Overview (called "Manage" for the
 chairman), Owners, Properties and Debt. On phones the panels are tabs (a four-across `.segmented`);
 from 720px the sheet widens to 920px, the tabs hide and every panel shows in two columns, so nothing
 needs scrolling. The rent policy is a two-way toggle (`.policy-toggle`): the current policy is the
@@ -222,24 +249,51 @@ charges now.
 board color goes before the name so groups are recognisable at a glance.
 
 **Segmented control** (`.segmented` with `.segmented-option` buttons, `role="tablist"`/`"tab"`). Tabs
-inside one page section, like the Market's New trade, Send money, Trade proposals, Rule proposals and
-Past trades. Two by two on phones, one row from 480px (the Market's fifth tab runs across the
-bottom on phones); the selected option is forest with white text. A `.segmented-count` pill shows how
-many items wait in a pane.
+inside one page section, always one row: the Market's Trade, Send cash and Deals (open offers, then
+past deals with their filter); the Debt sheet's Borrow, Active, Refinance and Autopay. The selected
+option is forest with white text. A `.segmented-count` pill shows how many items wait in a pane.
+
+**Chips** (`.chip-row` of `.chip-option`, `aria-pressed`). A sideways-scrolling row of filters or quick
+values: Recent events filters, loan amount presets. **Term chips** (`.term-chips` of `.term-chip`,
+`role="radio"`): the six loan terms, 5t to 30t, over a `.sr-only` select that keeps the value.
+
+**Leverage gauge** (`.leverage-gauge`, `borrowingLimitHtml` in `debt-outlook.js`). "You can borrow up
+to $X", a `<meter>` of what is borrowed against what the borrower owns (with the loan being typed), and
+"34% of the $400 you own · Max 90%". Never "book value".
+
+**Ticker plate** (`.corp-ticker-plate`, `renderCorporationStats`). A company's price as `1% = $1.40`
+with a sparkline of the prices this tab has seen, its worth, then three tiles: Properties, Cash, Debt.
+Share prices elsewhere read per 1,000 shares (`ShareDeals.perShare`: `$11.70/1k sh`), never `$0.0117`.
+
+**Rules pill** (`#rules-btn`, `.rules-pill`). House rules live in a drawer (`#rulesModal`) opened from
+the app bar pill, which shows the loan rate and a brass dot while a vote waits for you.
 
 **Vote marks** (`.vote-mark` with `is-yes`, `is-no`, `is-wait`, `is-out`). One per player in a
-unanimous vote (`.rule-voters`, Market › Rule proposals): a filled emerald ✓, a filled red ✕, an
+unanimous vote (`.rule-voters`, the Rules drawer): a filled emerald ✓, a filled red ✕, an
 empty dashed ring for not voted yet, and a grey ⊘ for a bankrupt player with no vote, whose row is
 greyed and struck through. Each mark has an `aria-label`.
 
 **Tab alerts** (`.nav-tab.is-turn`, `.nav-tab .tab-badge`). Alerts sit on the tab they lead to,
 never floating over the page. On your turn, away from Game, the Game tab turns gold-bright with
-forest-deep text and reads "Your turn". A rule vote waiting for you puts a 📜 badge on Market until
-you open Rule proposals. Both pulse twice as they appear (none with reduced motion) and are read out
-once through the `#tab-alerts` status line.
+forest-deep text and reads "Your turn". A rule vote waiting for you puts a brass dot on the Rules pill
+until you open the drawer. Both are read out once through the `#tab-alerts` status line.
 
 **Badges** (`.badge`, `.badge-gold`, `.badge-danger`, `.badge-info`). Pills in sentence
 case.
+
+**Dialogs** (`.modal` > `.modal-content`). `setupDialogs()` in `ui.js` gives every `.modal`
+`role="dialog"`, `aria-modal="true"`, a name from its `.modal-header`, and a 44px close button
+(`.modal-close`) that stays top-right while the sheet scrolls. Escape, the backdrop and the × all
+"cancel" through the sheet's own `[data-close-modal]` / `[data-dialog-cancel]` button, so page logic
+runs. `data-modal-static` marks a dialog that needs an answer (the rejoin prompt). The header and the
+`.sheet-actions` row are sticky, so the title and the main button never scroll away. Focus moves in on
+open and back on close.
+
+**No browser popups.** Never call `alert()`, `confirm()` or `prompt()` (the guardrails spec greps for
+them). Ask with `confirmDialog({ title, message, confirmLabel, danger })` (`#confirmDialog`) or
+`promptDialog(...)`; say a refusal inside its sheet with `showSheetError(modal, message)`
+(`.sheet-error[role="alert"]`); everything else is a toast. `submitGameAction` reports failures with
+`reportActionError`: the open sheet, or a toast.
 
 **Feedback.** `showToast(message, tone)` for transient confirmations (top of screen, under the status
 bar). `.turn-warning.danger` for blocking problems inline; plain `.turn-warning` (gold) when money is owed but End Turn will cover it. `.error-message` under form fields.
@@ -267,6 +321,15 @@ be stuck or make a costly mistake.
   on for this device" or "You are in jail".
 - If a label needs a sentence to explain it, change the label ("Buy $200", not "Action" plus a hint).
 - No asides, definitions of jargon, tips or encouragement. Use the plain word instead of the jargon.
+- Engine words never reach players. Say **company** (not LLC or corporation), **company cash** (not
+  treasury), **shares for sale** (not treasury shares), **worth** (not NAV or book value), **fair
+  value** for offers, **went bust** (not insolvent), **bankrupt** (not liquidation), **owe** (not
+  claim), **chairman** (not controlling shareholder). Real plurals, never `share(s)`. Server refusals
+  follow the same words (`backend/domain`): "It's Sam's turn.", "Not enough cash: you need $40 more.",
+  "Finish the auction first.", and a broken ledger is "Something went wrong, so nothing changed."
+- Errors say what happened, that nothing changed, and what to do: "Couldn't take the loan. Nothing
+  changed."
+
 - A step never repeats the button right under it ("Tap Turn on alerts below").
 - Keep consequences people can't see elsewhere, in money terms: "Ending your turn pays $120 on loans".
 - Review with a screenshot at 390px, not just the code: duplication shows up on screen.
@@ -287,8 +350,10 @@ be stuck or make a costly mistake.
    `style.css`, using tokens only (no raw hex, no inline styles except data-driven colors such as
    `--property-color` or `--token-color`).
 2. Turn actions go in `renderActionButtons()`; optional moves go in the move tools (`renderMoveTools()`); host-only controls go
-   in `renderHostPanel()`.
+   in `renderHostPanel()`. New dialogs are a `.modal` with a `.modal-header` and a `.sheet-actions` row
+   whose cancel button has `data-close-modal` or `data-dialog-cancel`.
 3. Check it at 320px, 375px, and 390px wide, and at 1280px. App bar controls are `.app-bar-icon`s with
-   an inline SVG and an `aria-label`; there's room for three after the room code, no more. `tests/e2e/mobile-layout.spec.js` guards
-   against horizontal overflow and dock placement.
+   an inline SVG and an `aria-label` (plus the Rules pill); there's room for three icons after the room
+   code, no more. `tests/e2e/mobile-layout.spec.js` guards against horizontal overflow and dock
+   placement; `tests/e2e/ux-guardrails.spec.js` guards light-only, dialogs, overflow and jargon.
 4. Bump the `?v=` cache key of every CSS and JS file you change, in every HTML page that loads it.

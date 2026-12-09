@@ -3,7 +3,7 @@
 // password accounts, a guest upgrading in place, archiving, seat links, host transfer and a new
 // key for an agent.
 const { test, expect } = require('@playwright/test');
-const { BASE, BASE_API, apiJson, loginPage } = require('./helpers');
+const { BASE, BASE_API, apiJson, loginPage, confirmInApp } = require('./helpers');
 
 const PASSWORD = 'correct horse battery';
 
@@ -233,11 +233,9 @@ test.describe('Manage players', () => {
         await page.goto(`${BASE}/lobby.html`);
         await page.locator(`[data-room-manage="${room.id}"]`).click();
         const danaRow = page.locator('.manage-player-row', { hasText: 'Dana' });
-        page.once('dialog', dialog => {
-            expect(dialog.message()).toContain('needs an account');
-            dialog.accept();
-        });
         await danaRow.getByRole('button', { name: 'Make host' }).click();
+        await expect(page.locator('#confirmDialog')).toContainText('needs an account');
+        await confirmInApp(page);
         await expect(page.locator('#manage-transfer')).toContainText('Host offer sent to Dana');
         await expect(danaRow).toContainText('Offer sent');
 
@@ -299,8 +297,8 @@ test.describe('Manage players', () => {
         await page.goto(`${BASE}/lobby.html?manage=${room.id}`);
         const agentRow = page.locator('.manage-player-row', { hasText: 'Claude K' });
         await expect(agentRow.locator('.badge', { hasText: 'AI' })).toBeVisible();
-        page.once('dialog', dialog => dialog.accept());
         await agentRow.getByRole('button', { name: 'New key' }).click();
+        await confirmInApp(page);
 
         const modal = page.locator('#manageAgentKeyModal');
         await expect(modal).toBeVisible();

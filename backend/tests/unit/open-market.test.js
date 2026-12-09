@@ -112,11 +112,11 @@ describe("on another player's turn", () => {
 describe('still waits for your turn', () => {
     test('rolling, buying the square you landed on, auctions and End Turn', () => {
         const state = bobsTurn();
-        refused(() => act(state, 'alice', 'roll_dice'), /Not the current player/);
-        refused(() => act(state, 'alice', 'buy_property'), /Not the current player/);
-        refused(() => act(state, 'alice', 'start_auction'), /Not the current player/);
-        refused(() => act(state, 'alice', 'end_turn'), /Not the current player/);
-        refused(() => act(state, 'alice', 'pay_jail_fine'), /Not the current player/);
+        refused(() => act(state, 'alice', 'roll_dice'), /'s\ turn/);
+        refused(() => act(state, 'alice', 'buy_property'), /'s\ turn/);
+        refused(() => act(state, 'alice', 'start_auction'), /'s\ turn/);
+        refused(() => act(state, 'alice', 'end_turn'), /'s\ turn/);
+        refused(() => act(state, 'alice', 'pay_jail_fine'), /'s\ turn/);
     });
 
     test('nothing else while an auction is open', () => {
@@ -128,7 +128,7 @@ describe('still waits for your turn', () => {
         start.players[1].position = (square - 3 + 40) % 40;
         let state = act(start, 'bob', 'roll_dice', {}, { dice: [1, 2] });
         state = act(state, 'bob', 'start_auction');
-        refused(() => act(state, 'alice', 'buy_houses', { selections: { [MEDITERRANEAN]: 1, [BALTIC]: 1 } }), /Resolve auction/);
-        refused(() => act(state, 'alice', 'issue_debt', { amount: 100 }), /Resolve auction/);
+        refused(() => act(state, 'alice', 'buy_houses', { selections: { [MEDITERRANEAN]: 1, [BALTIC]: 1 } }), /Finish the auction/);
+        refused(() => act(state, 'alice', 'issue_debt', { amount: 100 }), /Finish the auction/);
     });
 });

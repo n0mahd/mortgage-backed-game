@@ -201,7 +201,7 @@ test('a player offers a property, the chairman counters and the offerer accepts'
     await alex.page.fill('#propertyOfferPriceInput', '300');
     // $300 at $0.1125 a share is 2,666.7, so 2,667.
     await expect(preview).toContainText('for 2,667 new MBS shares');
-    await expect(preview).toContainText('Paying $60 over book value');
+    await expect(preview).toContainText('Paying $60 over fair value');
     await alex.page.click('#send-property-offer-btn');
     await expect(alex.page.locator('#propertyOfferModal')).not.toHaveClass(/active/);
 

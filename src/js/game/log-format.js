@@ -4,24 +4,44 @@
 // Part of the game page; plain top-level functions, loaded before game.js.
 
 // Event categories: the icon and label on each log row, and the Recent events
-// filters (see LOG_EVENT_FILTERS) each category shows under.
+// filters (see LOG_EVENT_FILTERS) each category shows under. Icons are line
+// drawings (LOG_ICON_PATHS) so they match the rest of the page on every device.
 const LOG_EVENT_CATEGORIES = {
-    dice: { label: 'Dice', icon: '🎲', filters: ['moves'] },
-    go: { label: 'GO', icon: '🏁', filters: ['moves', 'money'] },
-    card: { label: 'Card', icon: '🃏', filters: ['moves'] },
-    jail: { label: 'Jail', icon: '🚔', filters: ['moves'] },
-    purchase: { label: 'Purchase', icon: '🏠', filters: ['property', 'money'] },
-    houses: { label: 'Houses', icon: '🏗️', filters: ['property', 'money'] },
-    auction: { label: 'Auction', icon: '🔨', filters: ['property'] },
-    payment: { label: 'Payment', icon: '💸', filters: ['money'] },
-    trade: { label: 'Trade', icon: '🤝', filters: ['trades'] },
-    company: { label: 'Company', icon: '📈', filters: ['companies'] },
-    loan: { label: 'Loan', icon: '🏦', filters: ['companies'] },
-    bankrupt: { label: 'Bankrupt', icon: '💥', filters: ['money'] },
-    rules: { label: 'Rules', icon: '📜', filters: ['rules'] },
-    turn: { label: 'Turn', icon: '⏭️', filters: [] },
-    game: { label: 'Game', icon: '🎮', filters: [] },
-    other: { label: 'Event', icon: '•', filters: [] },
+    dice: { label: 'Dice', icon: 'dice', filters: ['moves'] },
+    go: { label: 'GO', icon: 'go', filters: ['moves', 'money'] },
+    card: { label: 'Card', icon: 'card', filters: ['moves'] },
+    jail: { label: 'Jail', icon: 'jail', filters: ['moves'] },
+    purchase: { label: 'Purchase', icon: 'house', filters: ['property', 'money'] },
+    houses: { label: 'Houses', icon: 'build', filters: ['property', 'money'] },
+    auction: { label: 'Auction', icon: 'gavel', filters: ['property'] },
+    payment: { label: 'Payment', icon: 'cash', filters: ['money'] },
+    trade: { label: 'Trade', icon: 'swap', filters: ['trades'] },
+    company: { label: 'Company', icon: 'chart', filters: ['companies'] },
+    loan: { label: 'Loan', icon: 'bank', filters: ['companies'] },
+    bankrupt: { label: 'Bankrupt', icon: 'burst', filters: ['money'] },
+    rules: { label: 'Rules', icon: 'scroll', filters: ['rules'] },
+    turn: { label: 'Turn', icon: 'next', filters: [] },
+    game: { label: 'Game', icon: 'flag', filters: [] },
+    other: { label: 'Event', icon: 'dot', filters: [] },
+};
+
+const LOG_ICON_PATHS = {
+    dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1" fill="currentColor"/><circle cx="15" cy="15" r="1" fill="currentColor"/><circle cx="15" cy="9" r="1" fill="currentColor"/><circle cx="9" cy="15" r="1" fill="currentColor"/>',
+    go: '<path d="M5 20V4"/><path d="M5 4h11l-2 3.5 2 3.5H5"/>',
+    card: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 9.5a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9V13"/><circle cx="12" cy="16.5" r=".6" fill="currentColor"/>',
+    jail: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M9 4v16M15 4v16"/>',
+    house: '<path d="M4 11l8-6 8 6v8H4z"/><path d="M10 19v-5h4v5"/>',
+    build: '<path d="M3 20h18"/><path d="M6 20V10l5-4 5 4v10"/><path d="M18 20v-7h3"/>',
+    gavel: '<path d="M13 4l7 7M10 7l7 7M11.5 5.5l-5 5 3 3 5-5"/><path d="M8 12l-5 5 2 2 5-5"/><path d="M12 20h8"/>',
+    cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9v.01M18 15v.01"/>',
+    swap: '<path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5"/>',
+    chart: '<path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/>',
+    bank: '<path d="M3 9l9-5 9 5"/><path d="M5 10v7M9.5 10v7M14.5 10v7M19 10v7"/><path d="M3 20h18"/>',
+    burst: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/>',
+    scroll: '<path d="M7 3h10v18l-5-3-5 3z"/><path d="M10 8h4M10 11.5h4"/>',
+    next: '<path d="M5 6l7 6-7 6z"/><path d="M14 6v12M19 6v12"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 4c4-2 6 2 10 0v8c-4 2-6-2-10 0"/>',
+    dot: '<circle cx="12" cy="12" r="2.5" fill="currentColor"/>',
 };
 
 // The Recent events filter row, in order. 'all' shows everything.
@@ -30,8 +50,8 @@ const LOG_EVENT_FILTERS = [
     { key: 'money', label: 'Money' },
     { key: 'moves', label: 'Moves' },
     { key: 'property', label: 'Property' },
-    { key: 'trades', label: 'Trades' },
-    { key: 'companies', label: 'Companies & loans' },
+    { key: 'trades', label: 'Deals' },
+    { key: 'companies', label: 'Companies' },
     { key: 'rules', label: 'Rules' },
 ];
 
@@ -77,6 +97,10 @@ const LOG_EVENT_TYPE_CATEGORY = {
     property_offer_accepted: 'company',
     property_offer_closed: 'company',
     corporation_insolvent: 'company',
+    merger_proposed: 'company',
+    merger_vote: 'company',
+    merger_completed: 'company',
+    merger_closed: 'company',
     debt_issued: 'loan',
     debt_payment: 'loan',
     debt_refinanced: 'loan',
@@ -127,7 +151,16 @@ function logEventMatchesFilter(event, filterKey) {
 
 // The category icon for a log row, labelled for screen readers.
 function renderLogEventIcon(category) {
-    return `<span class="log-icon" role="img" aria-label="${escapeHtml(category.label)}">${category.icon}</span>`;
+    const paths = LOG_ICON_PATHS[category.icon] || LOG_ICON_PATHS.dot;
+    return `<span class="log-icon" role="img" aria-label="${escapeHtml(category.label)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg></span>`;
+}
+
+// The search box: every word typed must appear in the row's sentence (any case).
+function logEventMatchesSearch(event, query) {
+    const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return true;
+    const text = logSentenceForViewer(formatLogEvent(event.event_type, event.event_data || {})).toLowerCase();
+    return words.every(word => text.includes(word));
 }
 
 // Log amounts as everywhere else on the page: "$75", "$12.50".
@@ -203,7 +236,7 @@ function orderGameEventsNewestFirst(events) {
 // The Recent events list: rows grouped by turn under a "<name>'s turn" heading,
 // newest first. A turn_end closes a turn, so it becomes the heading of the turn
 // it ended rather than a row. currentPlayerName heads the newest, unfinished turn.
-function renderGameLogHtml(events, filterKey, currentPlayerName) {
+function renderGameLogHtml(events, filterKey, currentPlayerName, query = '') {
     const groups = [];
     let group = { player: null, rows: [] };
     let firstTurnSeen = false;
@@ -216,7 +249,8 @@ function renderGameLogHtml(events, filterKey, currentPlayerName) {
             group = { player: data.player || null, rows: [] };
             return;
         }
-        if (logEventMatchesFilter(event, filterKey)) group.rows.push(event);
+        if (!formatLogEvent(event.event_type, event.event_data || {})) return;
+        if (logEventMatchesFilter(event, filterKey) && logEventMatchesSearch(event, query)) group.rows.push(event);
     });
     if (!firstTurnSeen) group.player = currentPlayerName;
     groups.push(group);
@@ -227,9 +261,10 @@ function renderGameLogHtml(events, filterKey, currentPlayerName) {
     `).join('');
     if (html) return html;
     const filter = LOG_EVENT_FILTERS.find(item => item.key === filterKey);
-    return `<p class="log-empty empty-state">${filter && filter.key !== 'all'
-        ? `Nothing under ${escapeHtml(filter.label)} in the latest ${events.length} events.`
-        : 'Nothing has happened yet.'}</p>`;
+    const filtered = String(query || '').trim() || (filter && filter.key !== 'all');
+    return filtered
+        ? '<p class="log-empty empty-state">No matches. <button type="button" class="link-btn" data-game-action="log-clear">Clear</button></p>'
+        : '<p class="log-empty empty-state">Nothing has happened yet.</p>';
 }
 
 function renderGameLogRow(event) {
@@ -264,18 +299,18 @@ function formatLogEvent(type, data) {
         case 'rule_change_expired':
             return `The vote to change ${data.label} to ${formatRuleLogValue(data.rule, data.to)} expired`;
         case 'rule_change_passed':
-            return `Rule change passed: ${data.label} ${formatRuleLogValue(data.rule, data.from)} → ${formatRuleLogValue(data.rule, data.to)} (proposed by ${data.proposer}, agreed by all)`;
+            return `Everyone agreed: ${data.label} ${formatRuleLogValue(data.rule, data.from)} → ${formatRuleLogValue(data.rule, data.to)}`;
         case 'property_purchase':
             if (data.actor) return `${data.actor} bought ${data.property} for ${data.buyer} for ${logMoney(data.price)}`;
-            return `${data.buyer} purchased ${data.property} for ${logMoney(data.price)}`;
+            return `${data.buyer} bought ${data.property} for ${logMoney(data.price)}`;
         case 'rent_policy_changed': {
-            const label = data.policy === 'payout' ? 'Payout: rent goes to its shareholders' : 'Reinvest: rent stays in its treasury';
+            const label = data.policy === 'payout' ? 'Payout' : 'Reinvest';
             return data.method === 'unanimous'
                 ? `Every ${data.ticker} shareholder agreed: ${data.ticker} switched to ${label}`
                 : `${data.actor} switched ${data.ticker} to ${label}`;
         }
         case 'rent_policy_vote_proposed':
-            return `${data.actor} asked every ${data.ticker} shareholder to switch it to ${data.policy === 'payout' ? 'Payout' : 'Reinvest'}`;
+            return `${data.actor} proposed switching ${data.ticker} to ${data.policy === 'payout' ? 'Payout' : 'Reinvest'}`;
         case 'rent_policy_vote_supported':
             return `${data.actor} agreed to switch ${data.ticker} to ${data.policy === 'payout' ? 'Payout' : 'Reinvest'}`;
         case 'rent_policy_vote_rejected':
@@ -285,7 +320,7 @@ function formatLogEvent(type, data) {
         case 'rent_distributed':
             return `${data.ticker} passed ${data.payer}'s rent to its shareholders: ${formatPayouts(data.payouts)}`;
         case 'property_offer_made':
-            return `${data.offerer} offered ${(data.properties || []).join(', ')} to ${data.ticker} for ${logMoney(data.price)} in ${data.payWith === 'cash' ? 'treasury cash' : 'new shares'}`;
+            return `${data.offerer} offered ${(data.properties || []).join(', ')} to ${data.ticker} for ${logMoney(data.price)} in ${data.payWith === 'cash' ? 'cash' : 'new shares'}`;
         case 'property_offer_countered':
             return `${data.actor} countered: ${(data.properties || []).join(', ')} to ${data.ticker} for ${logMoney(data.price)}`;
         case 'property_offer_accepted':
@@ -293,30 +328,24 @@ function formatLogEvent(type, data) {
         case 'property_offer_closed':
             return `The offer of ${(data.properties || []).join(', ')} to ${data.ticker} was ${data.status === 'expired' ? 'left to expire' : data.status}`;
         case 'ipo_created':
-            return `${data.founder} created IPO ${data.ticker}: ${ShareDeals.count(data.founderShares || data.shares)} shares held by ${data.founder}`;
+            return `${data.founder} took ${data.ticker} public`;
         case 'corporation_assets_added': {
             const names = Array.isArray(data.properties) ? data.properties.join(', ') : 'property';
             const shares = Number(data.newShares || 0);
-            return `${data.actor} put ${names} into ${data.ticker}${shares ? ` for ${ShareDeals.count(shares)} new share${shares === 1 ? '' : 's'} (${data.ticker} now has ${ShareDeals.count(data.totalShares)})` : ''}`;
+            return `${data.actor} put ${names} into ${data.ticker}${shares ? ` for ${ShareDeals.count(shares)} new share${shares === 1 ? '' : 's'}` : ''}`;
         }
         case 'share_purchase': {
-            const founderShares = Number(data.founderShares || 0);
-            const treasuryShares = Number(data.treasuryShares || 0);
-            const parts = [];
-            if (founderShares > 0) parts.push(`${founderShares} from founder`);
-            if (treasuryShares > 0) parts.push(`${treasuryShares} from treasury`);
-            const source = parts.length ? ` (${parts.join(', ')})` : '';
-            return `${data.buyer} bought ${logCount(data.shares, 'share')} of ${data.ticker}${source} for ${logMoney(data.totalCost)}`;
+            return `${data.buyer} bought ${logCount(data.shares, 'share')} of ${data.ticker} for ${logMoney(data.totalCost)}`;
         }
         case 'chairman_changed':
-            if (data.method === 'bankruptcy') return `${data.ticker} chairman changed to ${data.chairman} after bankruptcy`;
-            return `${data.ticker} chairman changed to ${data.chairman} by ${data.method === 'vote' ? `${data.supportedShares} supporting shares` : 'majority control'}`;
+            if (data.method === 'bankruptcy') return `${data.chairman} now runs ${data.ticker} after a bankruptcy`;
+            return `${data.chairman} now runs ${data.ticker}${data.method === 'vote' ? ' by vote' : ' with over half the shares'}`;
         case 'chairman_vacated':
-            return `${data.ticker} chairman seat is vacant after ${data.formerChairman}'s bankruptcy`;
+            return `${data.ticker} has no chairman after ${data.formerChairman} went bankrupt`;
         case 'chairman_vote_proposed':
-            return `${data.ticker} chairman vote proposed for ${data.candidate}`;
+            return `Vote opened: ${data.candidate} to run ${data.ticker}`;
         case 'chairman_vote_supported':
-            return `${data.supporter} supported ${data.candidate} for ${data.ticker} chairman`;
+            return `${data.supporter} backed ${data.candidate} to run ${data.ticker}`;
         case 'debt_issued':
             return `${data.actor ? `${data.actor} borrowed ${logMoney(data.amount)} for ${logTicker(data.issuer)}` : `${data.issuer} borrowed ${logMoney(data.amount)}`}${data.termTurns ? ` over ${data.termTurns} turn${Number(data.termTurns) === 1 ? '' : 's'}` : ''} at ${data.interestRate}% per turn`;
         case 'debt_payment':
@@ -334,13 +363,13 @@ function formatLogEvent(type, data) {
                 : `${data.borrower} couldn't repay a ${logMoney(data.amount)} loan that came due`;
         case 'interest_accrual':
             return data.paid !== undefined
-                ? `${data.player} paid ${logMoney(data.paid)} on loans (interest this turn: ${logMoney(data.interestCharged)})`
+                ? `${data.player} paid ${logMoney(data.paid)} on loans`
                 : `${data.player} was charged ${logMoney(data.interestCharged)} in interest`;
         case 'corporation_insolvent': {
             const propertyCount = Array.isArray(data.releasedProperties) ? data.releasedProperties.length : 0;
             const sharePositions = Array.isArray(data.wipedSharePositions) ? data.wipedSharePositions.length : 0;
             const debtCount = Array.isArray(data.clearedDebts) ? data.clearedDebts.length : 0;
-            return `${data.ticker} became insolvent; ${propertyCount} propert${propertyCount === 1 ? 'y' : 'ies'} returned to the Bank, ${logCount(sharePositions, 'shareholder position')} wiped, ${logCount(debtCount, 'loan')} cleared`;
+            return `${data.ticker} went bust: ${logCount(propertyCount, 'property').replace('propertys', 'properties')} back to the Bank`;
         }
         case 'game_paused':
             return `${data.actor || 'Host'} paused the game${data.reason ? `: ${data.reason}` : ''}`;
@@ -351,7 +380,7 @@ function formatLogEvent(type, data) {
                 return `${data.from} owed ${logMoney(data.amountOwed || 0)} to ${data.to}${data.reason ? ` for ${data.reason}` : ''}; paid ${logMoney(data.amount || 0)}, ${logMoney(data.unpaidAmount || 0)} unpaid`;
             }
             if (data.fullRent) {
-                return `${data.from} paid ${logMoney(data.amount)} to ${data.to} for ${data.reason} (full rent ${logMoney(data.fullRent)}, less the payer's ${data.ownPercent}% stake)`;
+                return `${data.from} paid ${logMoney(data.amount)} to ${data.to} for ${data.reason} (${data.ownPercent}% off for their stake)`;
             }
             return `${data.from} paid ${logMoney(data.amount)} to ${data.to}${data.reason ? ` for ${data.reason}` : ''}`;
         case 'jail_fine_paid':
@@ -365,13 +394,14 @@ function formatLogEvent(type, data) {
         case 'bankruptcy_claim_settled':
             return `${data.player} settled ${data.reason} owed to ${data.creditor}`;
         case 'bankruptcy':
-            return `${data.player} has gone BANKRUPT${data.creditor ? ` owing ${data.creditor}` : ''}`;
+            return `${data.player} went bankrupt${data.creditor ? ` owing ${data.creditor}` : ''}`;
         case 'bankruptcy_liquidation': {
             const propertyCount = Array.isArray(data.releasedProperties) ? data.releasedProperties.length : 0;
             const shares = (data.returnedSharePositions || []).reduce((sum, item) => sum + Number(item.shares || 0), 0);
             const transferredShares = (data.transferredSharePositions || []).reduce((sum, item) => sum + Number(item.shares || 0), 0);
             const destination = data.assetDestinationName || 'the Bank';
-            return `${data.player}'s liquidation: ${propertyCount} propert${propertyCount === 1 ? 'y' : 'ies'} to ${destination}, ${logCount(shares, 'share')} returned, ${logCount(transferredShares, 'share')} transferred`;
+            const parts = [propertyCount ? `${propertyCount} propert${propertyCount === 1 ? 'y' : 'ies'} to ${destination}` : '', shares ? `${logCount(shares, 'share')} back to their companies` : '', transferredShares ? `${logCount(transferredShares, 'share')} to ${destination}` : ''].filter(Boolean);
+            return `${data.player}'s holdings were sold off${parts.length ? `: ${parts.join(', ')}` : ''}`;
         }
         case 'turn_end':
             return `${data.player} ended the turn — it's now ${data.nextPlayer}'s turn`;
@@ -388,11 +418,11 @@ function formatLogEvent(type, data) {
         case 'trade_offer_expired':
             return `${data.proposer}'s trade offer to ${data.recipient} expired`;
         case 'transaction':
-            return `Trade: ${data.player1} ↔ ${data.player2} (${logMoney(data.player1Cash)} + ${data.player1Assets} assets ↔ ${logMoney(data.player2Cash)} + ${data.player2Assets} assets)`;
+            return `${data.player1} and ${data.player2} traded: ${logTradeSide(data.player1Cash, data.player1Assets)} for ${logTradeSide(data.player2Cash, data.player2Assets)}`;
         case 'payment':
             if (Object.prototype.hasOwnProperty.call(data, 'newShares')) {
                 const shares = Number(data.newShares || 0);
-                return `${data.from} put ${logMoney(data.amount)} into ${data.to}${shares ? ` for ${ShareDeals.count(shares)} new share${shares === 1 ? '' : 's'} (${data.to} now has ${ShareDeals.count(data.totalShares)})` : ''}`;
+                return `${data.from} put ${logMoney(data.amount)} into ${data.to}${shares ? ` for ${ShareDeals.count(shares)} new share${shares === 1 ? '' : 's'}` : ''}`;
             }
             return `${data.from} paid ${logMoney(data.amount)} to ${data.to}`;
         case 'game_started':
@@ -400,8 +430,8 @@ function formatLogEvent(type, data) {
         case 'game_ended':
             return `Game over — ${data.reason}`;
         case 'house_purchase':
-            if (data.actor && data.actor !== data.player) return `${data.actor} built houses/hotels for ${data.player} for ${logMoney(data.cost)} from its treasury`;
-            return `${data.player} bought houses/hotels for ${logMoney(data.cost)}`;
+            if (data.actor && data.actor !== data.player) return `${data.actor} built for ${data.player} for ${logMoney(data.cost)}`;
+            return `${data.player} built for ${logMoney(data.cost)}`;
         case 'property_auction_started':
             return `${data.startedBy} started an auction for ${data.property}`;
         case 'property_auction_bid':
@@ -409,9 +439,9 @@ function formatLogEvent(type, data) {
         case 'property_auction_passed':
             return `${data.player} passed on ${data.property}`;
         case 'property_auction_won':
-            return `${data.winner} won ${data.property} at auction for ${logMoney(data.amount)}${data.reason === 'timeout' ? ' after timeout' : ''}`;
+            return `${data.winner} won ${data.property} at auction for ${logMoney(data.amount)}`;
         case 'property_auction_no_sale':
-            return `Auction ended with no sale for ${data.property}${data.reason === 'timeout' ? ' after timeout' : ''}`;
+            return `No one bought ${data.property} at auction`;
         case 'property_auction_canceled':
             return `${data.actor} canceled the auction for ${data.property}`;
         case 'dice_roll':
@@ -419,12 +449,30 @@ function formatLogEvent(type, data) {
             if (data.inJail) return `${data.player} rolled ${data.die1}+${data.die2}=${data.total} and stayed in Jail`;
             return `${data.player} rolled ${data.die1}+${data.die2}=${data.total}${data.jailReleased ? ' — out of Jail,' : ' —'} moved to ${data.square}${data.isDoubles ? ' (doubles!)' : ''}`;
         case 'card_draw':
-            return `${data.player} drew ${deckDisplayName(data.deckType)}: "${data.card}"${data.effect ? ` Applied: ${data.effect}.` : ''}`;
+            return `${data.player} drew ${deckDisplayName(data.deckType)}: "${data.card}"`;
         case 'pass_go':
             return `${data.player} passed GO — collected ${logMoney(data.amount)}`;
+        case 'merger_proposed':
+            return `${data.proposer} proposed merging ${data.target} into ${data.acquirer}`;
+        case 'merger_vote':
+            return `${data.actor} voted ${data.approve ? 'yes' : 'no'} on merging ${data.target} into ${data.acquirer}`;
+        case 'merger_completed':
+            return `${data.target} merged into ${data.ticker || data.acquirer}`;
+        case 'merger_closed':
+            return `The merger of ${data.target} into ${data.acquirer} ${data.status === 'rejected' ? 'was voted down' : (data.status === 'withdrawn' ? 'was withdrawn' : 'was called off')}`;
         default:
-            return `${type}: ${JSON.stringify(data)}`;
+            // An event this page doesn't know yet: skip the row rather than show raw data.
+            if (typeof console !== 'undefined') console.warn('No log wording for event', type);
+            return '';
     }
+}
+
+// One side of a finished trade: "$50", "2 properties", "$50 and 1 property", "nothing".
+function logTradeSide(cash, assets) {
+    const parts = [];
+    if (Number(cash) > 0) parts.push(logMoney(cash));
+    if (Number(assets) > 0) parts.push(`${Number(assets)} item${Number(assets) === 1 ? '' : 's'}`);
+    return parts.join(' and ') || 'nothing';
 }
 
 function formatPayouts(payouts) {

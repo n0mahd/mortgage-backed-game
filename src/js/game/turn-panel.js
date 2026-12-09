@@ -1,6 +1,8 @@
-// The top of the Game tab: turn ticket (with its stub and the final standings),
-// warnings, auction panel, the action dock (renderActionButtons), the row of move
-// tools (renderMoveTools) and host controls. The square in play is square-card.js.
+// The top of the Game tab: turn ticket (with its stub, its KPI strip and the final
+// standings), the neighbourhood ribbon (renderNeighborhood: five squares around the
+// token in play, tap one for its details), warnings, auction panel, the action dock
+// (renderActionButtons), the row of move tools (renderMoveTools) and host controls.
+// The square in play is square-card.js.
 // Part of the game page; reads game.js's state. Buttons run via action-dispatcher.js.
 
 // The last dice shown, so the dice only animate when a new roll arrives.
@@ -42,6 +44,7 @@ function renderTurnTicket(gameState, currentPlayer, isMyTurn, paused) {
         return `${strip}
             <section class="game-header turn-ticket is-compact${pausedClass}">
                 ${renderTicketMoney(me, true)}
+                ${renderTicketKpis(gameState, me, false)}
             </section>`;
     }
 
@@ -64,6 +67,7 @@ function renderTurnTicket(gameState, currentPlayer, isMyTurn, paused) {
                 ${renderDicePair(dice, { rolling })}
             </div>
             ${renderTicketMoney(me || currentPlayer, false)}
+            ${renderTicketKpis(gameState, me || currentPlayer, true)}
             ${hasMoved ? '' : renderTicketStub(gameState, currentPlayer.userId)}
         </section>
     `;
@@ -79,6 +83,121 @@ function renderTicketMoney(player, compact) {
                 <strong>${formatMoney(Math.round(getPlayerNetWorth(player)))}</strong>
             </div>
         </div>`;
+}
+
+// The KPI strip under the cash: what you owe, what you could still borrow and,
+// on your turn when loans or a debt are settled, the cash left after End Turn.
+// Cells with nothing to say are left out; with none left, no strip.
+function renderTicketKpis(gameState, player, isMyTurn) {
+    if (!player || player.bankrupt) return '';
+    const debt = getDebtTotal(player.debts);
+    const room = borrowingAvailable(player);
+    const cells = [];
+    if (debt > 0) cells.push(['Debt', formatMoney(Math.round(debt)), 'is-owed']);
+    if (Number.isFinite(room) && room >= 1) cells.push(['Can borrow', formatMoney(Math.floor(room)), '']);
+    if (isMyTurn) {
+        const outlook = TurnEndOutlook.forPlayer(gameState, player);
+        if (outlook.loanPayments > 0 || outlook.claim) {
+            cells.push(['After End Turn', formatMoney(Math.round(outlook.cashAfter * 100) / 100), outlook.cashAfter < 0 ? 'is-owed' : '']);
+        }
+    }
+    if (!cells.length) return '';
+    return `<dl class="ticket-kpis">${cells.map(([label, value, tone]) => `<div class="ticket-kpi${tone ? ` ${tone}` : ''}"><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+}
+
+// ── Neighbourhood ribbon ───────────────────────────────────────────
+// Five squares around the token in play (two behind, two ahead), so the Game tab
+// shows where everyone stands without leaving for the Board. Tapping a square
+// opens its details under the ribbon, with a link to it on the full board.
+// From 1024px the board itself sits beside the Game tab and CSS hides the ribbon.
+let hoodOpenPosition = null;
+
+const HOOD_SET_CLASSES = {
+    'Brown': 'set-brown', 'Light Blue': 'set-light-blue', 'Pink': 'set-pink', 'Orange': 'set-orange',
+    'Red': 'set-red', 'Yellow': 'set-yellow', 'Green': 'set-green', 'Dark Blue': 'set-dark-blue',
+    'Railroad': 'set-railroad', 'Utility': 'set-utility',
+};
+
+function hoodSquareDetail(gameState, square, property) {
+    if (property && property.ownerId) {
+        const owner = describeOwner(gameState, property.ownerId, property.ownerName);
+        const owned = gameState.properties.filter(p => p.ownerId === property.ownerId);
+        const houses = Number(property.houses || 0);
+        return [owner.label, houses ? (houses === 5 ? 'Hotel' : `${houses} house${houses === 1 ? '' : 's'}`) : '', getPropertyRentLabel(property, gameState.properties, owned, property.ownerId)].filter(Boolean).join(' · ');
+    }
+    if (property) return `For sale · ${formatMoney(property.price)}`;
+    return {
+        go: `Collect ${formatMoney(passGoAmountOf(gameState))} each pass`,
+        jail: 'Just visiting',
+        free_parking: 'Nothing happens here',
+        go_to_jail: 'Go straight to jail',
+        chance: 'Draw a Chance card',
+        community_chest: 'Draw a Community Chest card',
+        tax: `Pay ${formatMoney(square.taxAmount)}`,
+    }[square.type] || '';
+}
+
+function renderNeighborhood(gameState, focusPlayer) {
+    if (!focusPlayer || gameState.ended) return '';
+    const center = Number(focusPlayer.position || 0);
+    const tiles = [-2, -1, 0, 1, 2].map(offset => {
+        const position = (center + offset + 40) % 40;
+        const square = BOARD_SQUARES[position];
+        const property = getSquareProperty(square, gameState);
+        const here = gameState.players.filter(p => !p.bankrupt && Number(p.position || 0) === position);
+        const setClass = property ? HOOD_SET_CLASSES[property.color] || '' : '';
+        let tag = '';
+        if (property && property.ownerId) {
+            const owner = describeOwner(gameState, property.ownerId, property.ownerName);
+            tag = `<span class="hood-owner">${escapeHtml(owner.corporation ? owner.corporation.ticker : playerInitials(owner.label))}</span>`;
+        } else if (property) {
+            tag = `<span class="hood-price">${formatMoney(property.price)}</span>`;
+        } else if (square.taxAmount) {
+            tag = `<span class="hood-price is-tax">${formatMoney(square.taxAmount)}</span>`;
+        }
+        const tokens = here.length
+            ? `<span class="hood-tokens">${here.slice(0, 4).map(p => playerAvatarHtml(p, 'xs')).join('')}${here.length > 4 ? `<span class="hood-more">+${here.length - 4}</span>` : ''}</span>`
+            : '';
+        const classes = ['hood-tile', setClass, offset === 0 ? 'is-here' : '', hoodOpenPosition === position ? 'is-open' : ''].filter(Boolean).join(' ');
+        const label = `${square.name}${here.length ? `, ${here.map(p => p.name).join(', ')} here` : ''}`;
+        return `<button type="button" class="${classes}" data-hood-square="${position}" aria-expanded="${hoodOpenPosition === position}" aria-label="${escapeHtml(label)}">
+            <span class="hood-band" aria-hidden="true"></span>
+            <span class="hood-name">${escapeHtml(BOARD_SHORT_NAMES[square.name] || square.name)}</span>
+            ${tag}
+            ${tokens}
+        </button>`;
+    }).join('');
+    let detail = '';
+    if (hoodOpenPosition !== null) {
+        const square = BOARD_SQUARES[hoodOpenPosition];
+        const property = getSquareProperty(square, gameState);
+        detail = `<div class="hood-detail" id="hoodDetail">
+            <div class="hood-detail-text"><strong>${escapeHtml(square.name)}</strong><span>${escapeHtml(hoodSquareDetail(gameState, square, property))}</span></div>
+            ${property && !property.ownerId ? renderRentLadder(gameState, property, currentUser?.id) : ''}
+            <button type="button" class="link-btn hood-board-link" data-hood-board="${hoodOpenPosition}">Full board ↗</button>
+        </div>`;
+    }
+    return `<nav class="hood" aria-label="Squares around ${escapeHtml(focusPlayer.name)}">
+        <div class="hood-row">${tiles}</div>
+        ${detail}
+    </nav>`;
+}
+
+function toggleHoodSquare(button) {
+    const position = Number(button.dataset.hoodSquare);
+    hoodOpenPosition = hoodOpenPosition === position ? null : position;
+    const hood = button.closest('.hood');
+    const gameState = currentGame?.game_state;
+    if (!hood || !gameState) return;
+    const focus = gameState.players[gameState.currentPlayerIndex];
+    hood.outerHTML = renderNeighborhood(gameState, focus);
+    document.querySelector(`.hood [data-hood-square="${position}"]`)?.focus();
+}
+
+// "Full board ↗": the Board tab, with that square in its centre.
+function openHoodSquareOnBoard(position) {
+    boardFocusPosition = Number(position);
+    document.querySelector('.nav-tab[data-section="board"]')?.click();
 }
 
 // Game over: the standings stay on the ticket, from the state, so a reload keeps them.
@@ -368,7 +487,7 @@ function renderActionButtons(landing) {
         const canPay = runsCompanies || Number(currentPlayer.cash) >= landing.price;
         return [
             '<button class="btn btn-secondary" data-game-action="start-auction">Auction</button>',
-            canPay ? `<button class="btn btn-primary action-btn-buy" data-game-action="buy-property">Buy ${formatMoney(landing.price)}</button>` : '',
+            canPay ? `<button class="btn btn-primary action-btn-buy" data-game-action="buy-property"><span class="action-btn-object">Buy ${escapeHtml(propertyShortName(landing.property))}</span> · ${formatMoney(landing.price)}</button>` : '',
         ];
     };
     // An auction that ended without a sale (or that the host canceled) leaves the square
@@ -482,8 +601,7 @@ function renderNonTurnActions() {
 function renderSpectatorNote() {
     return `
         <section class="moves">
-            <div class="section-heading"><h3>Watching</h3></div>
-            <p class="empty-state">You're watching. Host controls are below.</p>
+            <p class="empty-state">You're watching.</p>
         </section>
     `;
 }
@@ -501,11 +619,11 @@ function renderHostPanel(gameState) {
         <section class="host-panel" aria-label="Host controls">
             <h3>Host controls</h3>
             <div class="host-actions">
-                ${gameState.auction?.status === 'open' ? '<button class="btn btn-danger btn-sm" data-game-action="host-cancel-auction">Cancel Auction</button>' : ''}
+                ${gameState.auction?.status === 'open' ? '<button class="btn btn-danger btn-sm" data-game-action="host-cancel-auction">Cancel auction</button>' : ''}
                 ${paused
-                    ? '<button class="btn btn-success btn-sm" data-game-action="host-resume">Resume Game</button>'
-                    : '<button class="btn btn-warning btn-sm" data-game-action="host-pause">Pause Game</button>'}
-                <button class="btn btn-danger btn-sm" data-game-action="host-end">End Game</button>
+                    ? '<button class="btn btn-success btn-sm" data-game-action="host-resume">Resume game</button>'
+                    : '<button class="btn btn-warning btn-sm" data-game-action="host-pause">Pause game</button>'}
+                <button class="btn btn-danger btn-sm" data-game-action="host-end">End game</button>
             </div>
             <a class="quiet-link" href="lobby.html?manage=${encodeURIComponent(currentRoom ? currentRoom.id : '')}">Manage players</a>
         </section>

@@ -88,7 +88,7 @@ test('the chairman borrows for the corporation from its sheet', async ({ browser
     await expect(sam.page.locator('#debtModal')).toHaveClass(/active/);
     await expect(sam.page.locator('#debtAction')).toHaveValue('issue');
     await expect(sam.page.locator('#debtIssuer')).toHaveValue('corporation:corp-mbs');
-    await expect(sam.page.locator('#loanLimit')).toContainText("MBS's properties");
+    await expect(sam.page.locator('#loanLimit')).toContainText('MBS can borrow up to');
 
     await sam.page.fill('#loanAmount', '200');
     await sam.page.click('#process-debt-btn');

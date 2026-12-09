@@ -20,7 +20,20 @@ function uniqueIds(ids) {
 }
 
 function requireHost(options, actorUserId) {
-    if (!options.hostId || options.hostId !== actorUserId) throw new GameRuleError(403, 'Not the host');
+    if (!options.hostId || options.hostId !== actorUserId) throw new GameRuleError(403, 'Only the host can do that.');
+}
+
+// Money in refusal messages, as the game shows it: "$1,500", or "$12.50" when cents matter.
+function dollars(value) {
+    const amount = roundCents(value);
+    const hasCents = Math.round(Math.abs(amount) * 100) % 100 !== 0;
+    const text = Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: hasCents ? 2 : 0, maximumFractionDigits: 2 });
+    return `${amount < 0 ? '-' : ''}$${text}`;
+}
+
+// A refusal for paying more than you hold, saying how much more is needed.
+function notEnoughCash(have, need) {
+    return new GameRuleError(400, `Not enough cash: you need ${dollars(roundCents(need) - roundCents(have))} more.`);
 }
 
 // When something created now with this timeout expires (at least 1 second).
@@ -76,9 +89,16 @@ function nonNegativeNumber(value, name) {
     return number;
 }
 
+// Counts as players see them, for the same messages.
+const COUNT_LABELS = {
+    shares: 'Shares',
+    player1NewShares: 'New shares',
+    player2NewShares: 'New shares',
+};
+
 function positiveInt(value, name) {
     const number = Number(value);
-    if (!Number.isInteger(number) || number <= 0) throw new GameRuleError(400, `${name} must be a positive integer`);
+    if (!Number.isInteger(number) || number <= 0) throw new GameRuleError(400, `${COUNT_LABELS[name] || 'That number'} must be a whole number above 0.`);
     return number;
 }
 
@@ -119,6 +139,8 @@ module.exports = {
     makeEvent,
     log,
     roundCents,
+    dollars,
+    notEnoughCash,
     positiveNumber,
     nonNegativeNumber,
     positiveInt,

@@ -12,7 +12,7 @@ const {
     findNearestType,
     randomDie,
 } = require('./board');
-const { hasMovedThisTurn, makeEvent, log, roundCents, GameRuleError } = require('./util');
+const { hasMovedThisTurn, makeEvent, log, roundCents, GameRuleError, notEnoughCash } = require('./util');
 const { calculateRentForLanding, recordCashFlow, ownsCompleteGroup } = require('./ledger');
 const {
     runCorporation,
@@ -24,7 +24,7 @@ const {
 const { payCreditorAvailableCash, getBankruptcyClaim, settleBankruptcyClaim } = require('./bankruptcy');
 
 function rollDice(state, player, events, options) {
-    if (player.diceRolled) throw new GameRuleError(400, 'Dice already rolled this turn');
+    if (player.diceRolled) throw new GameRuleError(400, "You've already rolled.");
     payClaimBeforeRolling(state, player, events);
     state.lastCardDrawn = null;
     const [die1, die2] = Array.isArray(options.dice) ? options.dice : [randomDie(), randomDie()];
@@ -90,7 +90,7 @@ function payClaimBeforeRolling(state, player, events) {
         throw new GameRuleError(400, `Pay the $${unpaid.toFixed(2)} you owe ${claim.creditorName} before rolling again: raise $${short.toFixed(2)} more, or end your turn and go bankrupt`);
     }
     if (settleBankruptcyClaim(state, player, events)) {
-        throw new GameRuleError(400, `${claim.creditorName} is out of the game, so the unpaid ${claim.reason} can't be paid: end your turn`);
+        throw new GameRuleError(400, `${claim.creditorName} is out of the game, so you can't pay what you owe them. End your turn.`);
     }
 }
 
@@ -317,12 +317,12 @@ function buyProperty(state, player, payload, events) {
     const square = BOARD_SQUARES[player.position || 0];
     if (!square || !square.propertyId) throw new GameRuleError(400, 'You are not on a property');
     const prop = state.properties.find(p => p.id === square.propertyId);
-    if (!prop || prop.ownerId) throw new GameRuleError(400, 'Property is not available');
+    if (!prop || prop.ownerId) throw new GameRuleError(400, 'That property is no longer for sale.');
     if (payload.corpId) {
         buyPropertyForCorporation(state, player, runCorporation(state, player, payload.corpId), prop, events);
         return;
     }
-    if (player.cash < prop.price) throw new GameRuleError(400, 'Insufficient funds');
+    if (player.cash < prop.price) throw notEnoughCash(player.cash, prop.price);
     prop.ownerId = player.userId;
     prop.ownerName = player.name;
     player.cash -= prop.price;
@@ -345,8 +345,8 @@ function buyHouses(state, player, payload, events) {
         const prop = state.properties.find(p => p.id === propId);
         if (!prop || prop.ownerId !== ownerId) throw new GameRuleError(400, corp ? `${corp.ticker} doesn't own that property` : 'Can only improve owned properties');
         if (!ownsCompleteGroup(state, ownerId, prop.color)) throw new GameRuleError(400, corp ? `${corp.ticker} must own the whole ${prop.color} group` : 'Must own complete color group');
-        if (!HOUSE_COSTS[prop.color]) throw new GameRuleError(400, 'Cannot improve this property type');
-        if ((prop.houses || 0) + delta > 5) throw new GameRuleError(400, 'Too many houses');
+        if (!HOUSE_COSTS[prop.color]) throw new GameRuleError(400, 'You can only build on streets.');
+        if ((prop.houses || 0) + delta > 5) throw new GameRuleError(400, 'A street holds at most 4 houses and a hotel.');
         totalCost += delta * HOUSE_COSTS[prop.color];
         changes.push({ prop, delta });
     }
@@ -357,7 +357,7 @@ function buyHouses(state, player, payload, events) {
         corp.cash = roundCents(Number(corp.cash || 0) - totalCost);
         recordCashFlow(state, corp.id, null, totalCost, housesFlow);
     } else {
-        if (player.cash < totalCost) throw new GameRuleError(400, 'Insufficient funds');
+        if (player.cash < totalCost) throw notEnoughCash(player.cash, totalCost);
         player.cash -= totalCost;
         recordCashFlow(state, player.userId, null, totalCost, housesFlow);
     }

@@ -124,7 +124,7 @@ test.describe('Game tab', () => {
         await page.locator('[data-game-action="roll-dice"]').click();
         await expect(page.locator('.square-card')).toContainText('Railroad · for sale');
         await expect(page.locator('.rent-ladder-step.is-lit')).toContainText('$25');
-        await page.locator('.turn-dock [data-game-action="buy-property"]', { hasText: 'Buy $200' }).click();
+        await page.locator('.turn-dock [data-game-action="buy-property"]', { hasText: '· $200' }).click();
         await expect(page.locator('.square-card')).toContainText('Yours · 1 of 4 railroads');
         await expect(page.locator('.turn-ticket .ticket-cash')).toContainText('$1,300');
         await expect(page.locator('.ticket-stub')).toHaveCount(0);
@@ -169,7 +169,6 @@ test.describe('Game tab', () => {
         const first = await expiry.textContent();
         await expect(expiry).not.toHaveText(first || '', { timeout: 4000 });
 
-        page.once('dialog', dialog => dialog.dismiss());
         await page.locator('#auctionBidAmount').fill('70.5');
         await page.getByRole('button', { name: /^Bid$/ }).click();
         await expect(panel).toContainText('No bids yet');

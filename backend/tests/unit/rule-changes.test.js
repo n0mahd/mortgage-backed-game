@@ -81,7 +81,7 @@ describe('rule proposals', () => {
         let state = propose(makeState({ players, current: 1 }), 'alice', 'loanRate', 3.5);
         state = vote(state, 'bob', true);
         expect(state.settings.loanRate).toBe(3.5);
-        refusedWith(() => propose(state, 'carol', 'passGoAmount', 100), /Bankrupt player cannot act/);
+        refusedWith(() => propose(state, 'carol', 'passGoAmount', 100), /You're\ out\ of\ the\ game\./);
     });
 
     test('one rejection ends the vote; the proposer waits for their next turn', () => {
@@ -216,7 +216,7 @@ describe('rule proposals', () => {
         state = normalizeState(state);
         state = vote(state, 'alice', true);
         expect(state.ruleProposal.supporterIds).toContain('alice');
-        refusedWith(() => propose(state, 'alice', 'loanRate', 6), /Resolve auction/);
+        refusedWith(() => propose(state, 'alice', 'loanRate', 6), /Finish the auction/);
     });
 
     test('an ended game closes the open vote', () => {

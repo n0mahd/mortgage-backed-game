@@ -195,7 +195,7 @@
                 <span><i class="corp-owner-dot" style="--owner-color:${esc(global.getPlayerColor(playerById(row.userId)))}"></i>${esc(row.label || nameFor(row.userId, row.name))}</span>
                 <span>${pct(row.shares)}</span>
             </li>`).join('')}${treasury > 0 ? `
-            <li class="corp-owner-row"><span>Treasury</span><span>${pct(treasury)}</span></li>` : ''}</ul>`;
+            <li class="corp-owner-row"><span>For sale</span><span>${pct(treasury)}</span></li>` : ''}</ul>`;
     }
 
     function owners(rows, total, treasury = 0) {
@@ -493,7 +493,7 @@
             ${owners(activeHolders(acquirer), acquirer.totalShares, acquirer.treasuryShares)}
             <p class="corp-hint"><b>${esc(target.ticker)}</b></p>
             ${owners(activeHolders(target), target.totalShares, target.treasuryShares)}
-            ${holdsTreasury ? `<p class="corp-hint">${esc(target.ticker)}'s treasury shares get nothing, so its owners' shares are worth ${money(ownersValueOf(target))}.</p>` : ''}
+            ${holdsTreasury ? `<p class="corp-hint">${esc(target.ticker)}'s unsold shares get nothing, so its owners' shares are worth ${money(ownersValueOf(target))}.</p>` : ''}
         `;
         if (box && box.dataset.html !== html) {
             box.innerHTML = html;
@@ -567,7 +567,7 @@
             stakePercent: terms.stake,
             ticker,
         }, {
-            errorText: 'Failed to propose the merger.',
+            errorText: "Couldn't propose the merger. Nothing changed.",
             onSaved: result => {
                 global.closeModal('mergerModal');
                 sheet = null;
@@ -652,7 +652,7 @@
 
     async function vote(mergerId, approve) {
         await global.submitGameAction('vote_merger', { mergerId, approve }, {
-            errorText: 'Failed to vote on the merger.',
+            errorText: "Couldn't vote on the merger. Nothing changed.",
             showError: global.showMarketError,
             onSaved: result => {
                 const done = (result?.events || []).find(event => event.type === 'merger_completed' || event.type === 'merger_closed');
@@ -664,9 +664,10 @@
     }
 
     async function withdraw(mergerId) {
-        if (!confirm('Withdraw this merger?')) return;
+        const ok = await global.confirmDialog({ title: 'Withdraw this merger?', confirmLabel: 'Withdraw', cancelLabel: 'Keep it', danger: true });
+        if (!ok) return;
         await global.submitGameAction('withdraw_merger', { mergerId }, {
-            errorText: 'Failed to withdraw the merger.',
+            errorText: "Couldn't withdraw the merger. Nothing changed.",
             showError: global.showMarketError,
             onSaved: () => global.showMarketStatus('Merger withdrawn.', 'success'),
         });

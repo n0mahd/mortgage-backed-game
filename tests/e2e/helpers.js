@@ -50,9 +50,23 @@ async function apiJson(request, method, url, options = {}) {
     return body;
 }
 
-// The Market tab has panes: 'New trade', 'Send money', 'Trade proposals', 'Rule proposals', 'Past trades'.
+// The Market tab has panes: 'Trade', 'Send cash' and 'Deals' (open offers, then past
+// deals). House rules are the Rules pill in the app bar. Older pane names still work.
+const MARKET_PANE_NAMES = {
+    'New trade': 'Trade',
+    'Send money': 'Send cash',
+    'Trade proposals': 'Deals',
+    'Past trades': 'Deals',
+};
+
 async function showMarketPane(page, name) {
-    await page.getByRole('tab', { name }).click();
+    if (name === 'Rule proposals' || name === 'Rules') {
+        await page.locator('#rules-btn').click();
+        await page.locator('#rulesModal.active').waitFor();
+        return;
+    }
+    const label = MARKET_PANE_NAMES[name] || name;
+    await page.getByRole('tab', { name: new RegExp(`^${label}\\b`) }).click();
 }
 
 // Corporations sheet: open the list, then one corporation's detail, and on a
@@ -66,4 +80,13 @@ async function openCorporation(page, corpId, tab = null) {
     }
 }
 
-module.exports = { BASE, BASE_API, BASE_URL, apiJson, loginPage, playerState, showMarketPane, openCorporation };
+// The game asks with an in-app sheet (#confirmDialog), never the browser's confirm().
+async function confirmInApp(page, { value } = {}) {
+    const dialog = page.locator('#confirmDialog.active');
+    await dialog.waitFor();
+    if (value !== undefined) await dialog.locator('#confirmDialogInput').fill(value);
+    await dialog.locator('[data-confirm-ok]').click();
+    await dialog.waitFor({ state: 'detached' });
+}
+
+module.exports = { BASE, BASE_API, BASE_URL, apiJson, loginPage, playerState, showMarketPane, openCorporation, confirmInApp };

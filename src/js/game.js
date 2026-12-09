@@ -32,8 +32,9 @@ const GATEWAY_ERROR_STATUSES = [502, 503, 504, 520, 521, 522, 523, 524, 525, 526
 
 // Newest game events, as loaded for the Recent events tab (the Board tab shows a few).
 let recentGameEvents = [];
-// The Recent events filter (a LOG_EVENT_FILTERS key); kept for this page view only.
+// The Recent events filter (a LOG_EVENT_FILTERS key) and search text; kept for this page view only.
 let logEventFilter = 'all';
+let logSearchQuery = '';
 // Hotseat mode (same-device local play)
 let isHotseatMode = false;
 let isSpectator = false;
@@ -147,10 +148,11 @@ async function loadGameData(roomId) {
         document.getElementById('turn-alerts-btn')?.toggleAttribute('hidden', isHotseatMode || isSpectator);
 
         document.getElementById('user-email').textContent =
-            currentUser.email || (currentPlayerData && currentPlayerData.name) || 'Guest';
+            currentUser.username || currentUser.email || (currentPlayerData && currentPlayerData.name) || (isSpectator ? 'Watching' : 'Guest');
 
-        // Render game state
+        // Render game state; from 1024px the board shows beside it, so draw it now too.
         renderGameState(gameState);
+        renderBoardTab();
         if (!isHotseatMode && !isSpectator && !gameState.ended) maybeShowTurnAlertsPrompt();
 
         // A resumed or reloaded hotseat game starts on player 1's token; hand the
@@ -325,6 +327,7 @@ function renderGameState(gameState) {
         <div class="game-layout">
             <div class="game-layout-main">
                 ${renderTurnTicket(gameState, currentPlayer, isMyTurn, paused)}
+                ${renderNeighborhood(gameState, currentPlayer)}
                 ${renderSquareCard(gameState, currentPlayer)}
                 ${ended ? '' : `${turnContext ? `<div class="turn-context">${turnContext}</div>` : ''}${renderAuctionPanel(gameState)}`}
                 ${moves}
@@ -370,7 +373,7 @@ async function loadGameLog() {
 function renderGameLog() {
     const filters = document.getElementById('log-filters');
     if (filters) {
-        filters.innerHTML = LOG_EVENT_FILTERS.map(filter => `<button type="button" class="segmented-option"
+        filters.innerHTML = LOG_EVENT_FILTERS.map(filter => `<button type="button" class="chip-option"
             data-game-action="log-filter" data-log-filter="${filter.key}"
             aria-pressed="${filter.key === logEventFilter}">${escapeHtml(filter.label)}</button>`).join('');
     }
@@ -378,7 +381,15 @@ function renderGameLog() {
     if (!logContainer) return;
     const state = currentGame && currentGame.game_state;
     const currentPlayer = state && !state.ended ? state.players[state.currentPlayerIndex] : null;
-    logContainer.innerHTML = renderGameLogHtml(recentGameEvents, logEventFilter, currentPlayer ? currentPlayer.name : null);
+    logContainer.innerHTML = renderGameLogHtml(recentGameEvents, logEventFilter, currentPlayer ? currentPlayer.name : null, logSearchQuery);
+}
+
+function clearLogFilters() {
+    logEventFilter = 'all';
+    logSearchQuery = '';
+    const search = document.getElementById('logSearch');
+    if (search) search.value = '';
+    renderGameLog();
 }
 
 function setLogEventFilter(filterKey) {
@@ -429,23 +440,23 @@ async function rollDiceAndMove() {
     const payload = Array.isArray(window.__E2E_NEXT_DICE)
         ? { testDice: window.__E2E_NEXT_DICE.splice(0, 2) }
         : {};
-    await submitGameAction('roll_dice', payload, { errorText: 'Failed to roll dice' });
+    await submitGameAction('roll_dice', payload, { errorText: "Couldn't roll. Nothing changed." });
 }
 
 async function payJailFine() {
     if (!currentGame || !currentUser) return;
-    await submitGameAction('pay_jail_fine', {}, { errorText: 'Failed to pay Jail fine' });
+    await submitGameAction('pay_jail_fine', {}, { errorText: "Couldn't pay the fine. Nothing changed." });
 }
 
 async function useJailCard() {
     if (!currentGame || !currentUser) return;
-    await submitGameAction('use_get_out_of_jail_card', {}, { errorText: 'Failed to use Jail card' });
+    await submitGameAction('use_get_out_of_jail_card', {}, { errorText: "Couldn't use the card. Nothing changed." });
 }
 
 async function endTurn() {
     const beforeUserId = currentUser.id;
     await submitGameAction('end_turn', {}, {
-        errorText: 'Failed to end turn',
+        errorText: "Couldn't end the turn. Nothing changed.",
         onSaved: () => {
             const gameState = currentGame.game_state;
             const nextPlayer = gameState.players[gameState.currentPlayerIndex];
@@ -488,32 +499,38 @@ function dismissHotseatInterstitial() {
 
 // Host-triggered end game: the server ranks players by net worth.
 async function hostEndGame() {
-    if (!confirm('End the game now and declare a winner by net worth?')) return;
-    await submitGameAction('host_end_game', {}, { errorText: 'Failed to end game' });
+    const ok = await confirmDialog({
+        title: 'End the game now?',
+        message: 'Everyone is ranked by net worth.',
+        confirmLabel: 'End game',
+        danger: true,
+    });
+    if (!ok) return;
+    await submitGameAction('host_end_game', {}, { errorText: "Couldn't end the game. Try again." });
 }
 
 async function hostPauseGame() {
-    if (!confirm('Pause the game for everyone? No one can play until you resume.')) return;
-    await submitGameAction('host_pause_game', {}, {
-        errorText: 'Failed to pause game.',
-        showError: showToast,
+    const ok = await confirmDialog({
+        title: 'Pause the game?',
+        message: 'No one can play until you resume.',
+        confirmLabel: 'Pause',
     });
+    if (!ok) return;
+    await submitGameAction('host_pause_game', {}, { errorText: "Couldn't pause the game. Try again." });
 }
 
+// Resuming hurts no one, so it needs no confirm.
 async function hostResumeGame() {
-    if (!confirm('Resume the game for everyone?')) return;
-    await submitGameAction('host_resume_game', {}, {
-        errorText: 'Failed to resume game.',
-        showError: showToast,
-    });
+    await submitGameAction('host_resume_game', {}, { errorText: "Couldn't resume the game. Try again." });
 }
 
 // Sends a game action from a button or form and tells the player if it failed.
 // onSaved(result) runs only once the server saved the action: performGameAction
 // returns null after a conflict, which it has already explained, or while
 // another action is in flight. On failure the player sees the server's
-// message, or errorText when there is none; showError defaults to alert.
-async function submitGameAction(type, payload, { errorText, onSaved, showError = alert } = {}) {
+// message, or errorText when there is none; showError defaults to the open
+// sheet (or a toast when no sheet is open), never a browser popup.
+async function submitGameAction(type, payload, { errorText, onSaved, showError = reportActionError } = {}) {
     try {
         const result = await performGameAction(type, payload);
         if (result && onSaved) await onSaved(result);
@@ -576,13 +593,13 @@ async function performGameAction(type, payload = {}) {
     } catch (error) {
         if (error.status === 409) {
             await refreshCurrentGame();
-            alert('The game changed before your action was saved. Review the latest state and try again.');
+            showToast('Someone moved first, so nothing changed. Check the game and try again.', 'error');
             return null;
         }
         if (isRetryableActionError(error)) {
             gameActionInFlight = false;
             resyncGame();
-            throw new Error("Couldn't reach the game server. Check your connection; the game will refresh when you're back online.");
+            throw new Error("Couldn't reach the game. Nothing changed; it refreshes when you're back online.");
         }
         throw error;
     } finally {
@@ -745,6 +762,7 @@ function openModal(modalId) {
 function closeModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) modal.classList.remove('active');
+    if (modalId === 'rulesModal') RuleProposals.updateVoteBadge();
     if (modalId === 'liquidationModal' && pendingWinnerStateAfterLiquidation) {
         const winnerState = pendingWinnerStateAfterLiquidation;
         pendingWinnerStateAfterLiquidation = null;
@@ -763,11 +781,12 @@ function showSection(tab, sectionName) {
 
     document.getElementById(sectionName).classList.add('active');
     tab.classList.add('active');
+    // From 1024px the board sits beside Game, Market and Events (CSS reads this).
+    document.body.dataset.section = sectionName;
     window.scrollTo({ top: 0 });
 
-    if (sectionName === 'board') {
-        renderBoardTab();
-    }
+    // The board draws its own Roll button only on the Board tab, so redraw it on every switch.
+    renderBoardTab();
     if (sectionName === 'market') {
         openMarketOnWaitingOffer();
     }
@@ -775,9 +794,9 @@ function showSection(tab, sectionName) {
     updateTabAlerts();
 }
 
-// Alerts live on the tab they lead to, so nothing floats over the page: away from
+// Alerts live on the control they lead to, so nothing floats over the page: away from
 // the Game tab on your turn it turns gold and reads "Your turn", and a rule vote
-// waiting on you puts a badge on Market (RuleProposals.updateVoteBadge).
+// waiting on you puts a dot on the Rules pill (RuleProposals.updateVoteBadge).
 function updateTabAlerts() {
     if (!currentGame || !currentUser) return;
     const gameState = currentGame.game_state;
@@ -813,13 +832,9 @@ function bindStaticGameControls() {
     });
     bindMarketTabs();
 
-    // Escape or a tap on the dimmed backdrop closes a dialog, like its Cancel button.
-    const dismissableModal = () => Array.from(document.querySelectorAll('.modal.active')).pop();
-    document.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        const modal = dismissableModal();
-        if (modal) closeModal(modal.id);
-    });
+    // Escape, the close button and a tap on the dimmed backdrop cancel a dialog
+    // through its Cancel button (setupDialogs in ui.js), which lands here.
+    setupDialogs();
 
     document.addEventListener('click', (event) => {
         const closeButton = event.target.closest('[data-close-modal]');
@@ -828,14 +843,21 @@ function bindStaticGameControls() {
             return;
         }
 
-        if (event.target.classList?.contains('modal') && event.target === dismissableModal()) {
-            closeModal(event.target.id);
-            return;
-        }
-
         const seatToggle = event.target.closest('[data-seat-toggle]');
         if (seatToggle) {
             toggleSeat(seatToggle);
+            return;
+        }
+
+        const hoodTile = event.target.closest('[data-hood-square]');
+        if (hoodTile) {
+            toggleHoodSquare(hoodTile);
+            return;
+        }
+
+        const hoodBoard = event.target.closest('[data-hood-board]');
+        if (hoodBoard) {
+            openHoodSquareOnBoard(hoodBoard.dataset.hoodBoard);
             return;
         }
 
@@ -896,6 +918,10 @@ function bindStaticGameControls() {
     });
 
     RuleProposals.bind();
+    document.getElementById('logSearch')?.addEventListener('input', (event) => {
+        logSearchQuery = event.target.value;
+        renderGameLog();
+    });
     document.getElementById('executeTradeBtn')?.addEventListener('click', executeTransaction);
     document.getElementById('makePaymentBtn')?.addEventListener('click', makePayment);
     document.getElementById('confirm-purchase-btn')?.addEventListener('click', confirmPurchase);
@@ -908,6 +934,8 @@ function bindStaticGameControls() {
     document.getElementById('addCashToCorpAmount')?.addEventListener('input', renderAddCashToCorpChoices);
     CorporationDesk.bind();
     document.getElementById('debtAction')?.addEventListener('change', toggleDebtForm);
+    document.getElementById('debtModal')?.addEventListener('click', handleDebtSheetClick);
+    document.getElementById('loanAmountSlider')?.addEventListener('input', handleLoanSliderInput);
     document.getElementById('debtIssuer')?.addEventListener('change', renderBorrowingLimit);
     document.getElementById('loanOutlook')?.addEventListener('click', handleOutlookClick);
     ['loanAmount', 'loanTerm', 'loanAutopay'].forEach(id => {

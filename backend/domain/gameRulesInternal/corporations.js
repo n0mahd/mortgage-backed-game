@@ -8,7 +8,7 @@ const {
     normalizeRentPolicy,
     splitByShares,
 } = require('./corporateFinance');
-const { makeEvent, log, roundCents, positiveInt, GameRuleError } = require('./util');
+const { makeEvent, log, roundCents, dollars, notEnoughCash, positiveInt, GameRuleError } = require('./util');
 const {
     requireWholeBuiltGroups,
     calculateCorporationShareValue,
@@ -20,10 +20,10 @@ function createIPO(state, player, payload, events) {
     const assetIds = Array.isArray(payload.assetIds) ? payload.assetIds : [];
     const requestedShares = payload.totalShares || payload.shares;
     const totalShares = requestedShares ? positiveInt(requestedShares, 'shares') : DEFAULT_CORPORATION_SHARES;
-    if (!ticker) throw new GameRuleError(400, 'Ticker is required');
+    if (!ticker) throw new GameRuleError(400, 'Pick a ticker.');
     if (totalShares > DEFAULT_CORPORATION_SHARES) throw new GameRuleError(400, `Shares must be ${DEFAULT_CORPORATION_SHARES.toLocaleString('en-US')} or fewer`);
-    if (state.corporations.some(c => c.ticker === ticker)) throw new GameRuleError(400, 'Ticker already exists');
-    if (assetIds.length === 0) throw new GameRuleError(400, 'At least one asset is required');
+    if (state.corporations.some(c => c.ticker === ticker)) throw new GameRuleError(400, 'That ticker is taken.');
+    if (assetIds.length === 0) throw new GameRuleError(400, 'Pick at least one property.');
     const assets = assetIds.map(id => {
         const prop = state.properties.find(p => p.id === id);
         if (!prop || prop.ownerId !== player.userId) throw new GameRuleError(400, 'IPO assets must be owned by founder');
@@ -67,8 +67,8 @@ function createIPO(state, player, payload, events) {
 
 function buyShares(state, player, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, 'Corporation is insolvent');
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, 'That company went bust.');
     const shares = positiveInt(payload.shares, 'shares');
     // Only the corporation's own treasury shares are for sale. Shares a player
     // holds change hands only by a trade offer that player accepts.
@@ -82,10 +82,10 @@ function buyShares(state, player, payload, events) {
     // 12,000 shares a share is worth fractions of a cent, so only the total is
     // rounded to the cent, never the price per share.
     const pricePerShare = calculateCorporationShareValue(state, corp);
-    if (!(pricePerShare > 0)) throw new GameRuleError(400, `${corp.ticker} shares are worth $0, so its treasury shares are not for sale`);
+    if (!(pricePerShare > 0)) throw new GameRuleError(400, `${corp.ticker} shares are worth $0, so none are for sale`);
     const totalCost = roundCents(shares * pricePerShare);
     if (!(totalCost > 0)) throw new GameRuleError(400, `${shares} ${corp.ticker} share${shares === 1 ? ' is' : 's are'} worth less than a cent. Buy more at once.`);
-    if (player.cash < totalCost) throw new GameRuleError(400, 'Insufficient funds');
+    if (player.cash < totalCost) throw notEnoughCash(player.cash, totalCost);
     const holdersBefore = snapshotHoldings(corp);
 
     player.cash -= totalCost;
@@ -114,9 +114,9 @@ function buyShares(state, player, payload, events) {
 
 function runCorporation(state, player, corpId) {
     const corp = state.corporations.find(c => c.id === corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} is insolvent`);
-    if (corp.status === 'merged') throw new GameRuleError(400, `${corp.ticker} merged into ${corp.mergedInto?.ticker || 'another corporation'}`);
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} went bust.`);
+    if (corp.status === 'merged') throw new GameRuleError(400, `${corp.ticker} merged into ${corp.mergedInto?.ticker || 'another company'}`);
     if (!controlsCorporation(corp, player.userId)) {
         throw new GameRuleError(403, `Only ${corp.ticker}'s chairman or a majority holder can do that`);
     }
@@ -125,7 +125,7 @@ function runCorporation(state, player, corpId) {
 
 function requireTreasuryCash(corp, amount) {
     if (Number(corp.cash || 0) + 1e-9 < amount) {
-        throw new GameRuleError(400, `${corp.ticker}'s treasury has $${Number(corp.cash || 0).toFixed(2)}, not enough for $${Number(amount).toFixed(2)}`);
+        throw new GameRuleError(400, `${corp.ticker} has ${dollars(corp.cash)}, not enough for ${dollars(amount)}`);
     }
 }
 
@@ -198,9 +198,9 @@ function corporationClosed(corp) {
 
 function changeChairman(state, actor, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, 'Corporation is insolvent');
-    if (!hasMajorityShares(corp, actor.userId)) throw new GameRuleError(403, 'Majority shares required to change chairman directly');
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, 'That company went bust.');
+    if (!hasMajorityShares(corp, actor.userId)) throw new GameRuleError(403, 'You need over half the shares to change the chairman.');
     const candidate = getChairmanCandidate(state, corp, payload.candidateUserId);
     setChairman(corp, candidate);
     corp.chairmanVotes = closeChairmanVotesForCandidate(corp, candidate.userId);
@@ -210,10 +210,10 @@ function changeChairman(state, actor, payload, events) {
 
 function proposeChairmanVote(state, actor, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, 'Corporation is insolvent');
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, 'That company went bust.');
     const actorShares = sharesFor(corp, actor.userId);
-    if (actorShares <= 0) throw new GameRuleError(403, 'Only shareholders can propose chairman votes');
+    if (actorShares <= 0) throw new GameRuleError(403, 'Only shareholders can vote on the chairman.');
     const candidate = getChairmanCandidate(state, corp, payload.candidateUserId);
     const existingOpen = (corp.chairmanVotes || []).find(vote => vote.status === 'open' && vote.candidateUserId === candidate.userId);
     if (existingOpen) {
@@ -238,16 +238,16 @@ function proposeChairmanVote(state, actor, payload, events) {
 
 function supportChairmanVote(state, actor, payload, events) {
     const corp = state.corporations.find(c => c.id === payload.corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, 'Corporation is insolvent');
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, 'That company went bust.');
     const vote = (corp.chairmanVotes || []).find(item => item.id === payload.voteId && item.status === 'open');
-    if (!vote) throw new GameRuleError(404, 'Open chairman vote not found');
+    if (!vote) throw new GameRuleError(404, 'That chairman vote has closed.');
     supportExistingChairmanVote(state, corp, actor, vote, events);
 }
 
 function supportExistingChairmanVote(state, corp, actor, vote, events) {
     const actorShares = sharesFor(corp, actor.userId);
-    if (actorShares <= 0) throw new GameRuleError(403, 'Only shareholders can support chairman votes');
+    if (actorShares <= 0) throw new GameRuleError(403, 'Only shareholders can vote on the chairman.');
     if (!vote.supporters.some(supporter => supporter.userId === actor.userId)) {
         vote.supporters.push({ userId: actor.userId, name: actor.name });
         events.push(makeEvent(actor, 'chairman_vote_supported', { ticker: corp.ticker, candidate: vote.candidateName, supporter: actor.name }));
@@ -284,11 +284,11 @@ function closeChairmanVotesForCandidate(corp, candidateUserId, passedVoteId = nu
 
 function getChairmanCandidate(state, corp, candidateUserId) {
     const candidate = state.players.find(player => player.userId === candidateUserId);
-    if (!candidate) throw new GameRuleError(404, 'Chairman candidate not found');
+    if (!candidate) throw new GameRuleError(404, "That player isn't in this game.");
     const isCurrentChairman = corp.chairmanId === candidate.userId;
     const isFounder = corp.founderId === candidate.userId;
     if (!isCurrentChairman && !isFounder && sharesFor(corp, candidate.userId) <= 0) {
-        throw new GameRuleError(400, 'Chairman candidate must be a shareholder');
+        throw new GameRuleError(400, 'The new chairman must own shares.');
     }
     return candidate;
 }

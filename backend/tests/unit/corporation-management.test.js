@@ -130,10 +130,10 @@ describe('rent policy', () => {
     test('is locked once the chairman has rolled, including after doubles', () => {
         const state = mbsState();
         const rolled = act(state, 'alice', 'roll_dice', {}, { dice: [1, 2] });
-        refused(() => setPolicy(rolled, 'payout'), /after you roll/);
+        refused(() => setPolicy(rolled, 'payout'), /locked once you roll/);
         const doubles = act(state, 'alice', 'roll_dice', {}, { dice: [2, 2] });
         expect(doubles.players[0].diceRolled).toBe(false);
-        refused(() => setPolicy(doubles, 'payout'), /after you roll/);
+        refused(() => setPolicy(doubles, 'payout'), /locked once you roll/);
     });
 
     test("the chairman can switch it on another player's turn, even after they roll", () => {
@@ -282,7 +282,7 @@ describe('dividends', () => {
 
     test('cannot exceed the treasury and only the runner can pay one', () => {
         const state = mbsState({ cash: 100 });
-        refused(() => act(state, 'alice', 'pay_dividend', { corpId: corpOf(state).id, amount: 101 }), /treasury has \$100/);
+        refused(() => act(state, 'alice', 'pay_dividend', { corpId: corpOf(state).id, amount: 101 }), /MBS has \$100/);
         const bobsTurn = normalizeState(state);
         bobsTurn.currentPlayerIndex = 1;
         refused(() => act(bobsTurn, 'bob', 'pay_dividend', { corpId: corpOf(state).id, amount: 10 }), /chairman/);
@@ -308,7 +308,7 @@ describe('spending the treasury', () => {
 
     test('buying for the company needs enough treasury cash', () => {
         const state = onIllinois(mbsState({ cash: 200 }));
-        refused(() => act(state, 'alice', 'buy_property', { corpId: corpOf(state).id }), /treasury has \$200/);
+        refused(() => act(state, 'alice', 'buy_property', { corpId: corpOf(state).id }), /MBS has \$200/);
     });
 
     test('the company builds houses on a group it owns whole, from the treasury', () => {
@@ -575,7 +575,7 @@ describe('the company pays with new shares in a trade', () => {
         refused(() => act(state, 'alice', 'propose_trade', {
             player1Id: 'alice', player2Id: 'carol', player2AssetIds: [ILLINOIS], player1NewShares: 500,
         }), /Only a company issues new shares/);
-        refused(() => act(state, 'alice', 'propose_trade', illinoisForShares(state, 2.5)), /positive integer/);
+        refused(() => act(state, 'alice', 'propose_trade', illinoisForShares(state, 2.5)), /whole number above 0/);
     });
 
     test('a company worth $0 or less cannot price new shares', () => {

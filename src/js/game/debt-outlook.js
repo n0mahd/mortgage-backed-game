@@ -75,21 +75,21 @@ function renderOutlookCard(borrower) {
     let badge;
     if (outlook.failing) badge = `<span class="badge badge-danger">Short ${formatMoney(outlook.shortfall)}</span>`;
     else if (outlook.maturing > 0 || outlook.loanPayments > 0 || outlook.claim) badge = '<span class="badge">Covered</span>';
-    else badge = '<span class="badge badge-info">Nothing taken</span>';
+    else badge = '<span class="badge badge-info">Nothing due</span>';
 
     const rows = [outlookRow('Cash', formatMoney(outlook.cash))];
     if (outlook.claim) rows.push(outlookRow(`Owed to ${outlook.claim.creditorName || 'a creditor'}`, signedMoney(-outlook.unpaid)));
-    if (outlook.maturing > 0) rows.push(outlookRow('Loans due in full', signedMoney(-outlook.maturing)));
+    if (outlook.maturing > 0) rows.push(outlookRow('Loan due', signedMoney(-outlook.maturing)));
     const installments = outlook.loanPayments - outlook.maturing;
-    if (installments > 0.004) rows.push(outlookRow('Autopay payments', signedMoney(-installments)));
-    if (outlook.interestAdded > 0.004) rows.push(outlookRow('Unpaid interest added to loans', `+${formatMoney(outlook.interestAdded)}`, 'is-note'));
+    if (installments > 0.004) rows.push(outlookRow('Autopay', signedMoney(-installments)));
+    if (outlook.interestAdded > 0.004) rows.push(outlookRow('Interest added', `+${formatMoney(outlook.interestAdded)}`, 'is-note'));
     rows.push(outlookRow('Cash after End Turn', signedMoney(outlook.cashAfter), 'is-total'));
 
     let advice = '';
     let actions = '';
     if (outlook.failing) {
-        const consequence = corp ? `${corp.ticker} becomes insolvent and is closed` : 'you go bankrupt';
-        advice = `<p class="outlook-advice">Without ${formatMoney(outlook.shortfall)} more, ${consequence}. Refinance the loan that's due, or borrow at least ${formatMoney(outlook.shortfall)}.</p>`;
+        const consequence = corp ? `${corp.ticker} goes bust` : 'you go bankrupt';
+        advice = `<p class="outlook-advice">Short ${formatMoney(outlook.shortfall)}: ${consequence} at End Turn. Refinance or borrow ${formatMoney(outlook.shortfall)}.</p>`;
         if (canMakeAnytimeMove()) {
             const key = escapeHtml(borrower.key);
             actions = `<div class="outlook-actions">
@@ -98,7 +98,7 @@ function renderOutlookCard(borrower) {
             </div>`;
         }
     }
-    const servicedNote = serviced ? '' : '<p class="debt-detail">Its loans are paid when its chairman ends their turn.</p>';
+    const servicedNote = serviced ? '' : '<p class="debt-detail">Paid on its chairman\'s turn.</p>';
     return `
         <section class="outlook-card${outlook.failing ? ' is-short' : ''}" data-outlook-borrower="${escapeHtml(borrower.key)}">
             <div class="outlook-head"><span class="outlook-name">${escapeHtml(borrower.name)}</span>${badge}</div>
@@ -141,11 +141,11 @@ function renderDebtPreview(containerId, borrower, changes, problem = '') {
     const change = (from, to) => `${signedMoney(from)} → ${signedMoney(to)}`;
     const rows = [
         outlookRow(`${whose} cash`, change(before.cash, after.cash)),
-        outlookRow('Taken at End Turn', change(before.loanPayments, after.loanPayments)),
+        outlookRow('Autopay at End Turn', change(before.loanPayments, after.loanPayments)),
         outlookRow('Total owed', change(before.owed, after.owed)),
         outlookRow('Cash after End Turn', `${signedMoney(after.cashAfter)} ${after.failing ? '✗' : '✓'}`, 'is-total'),
     ];
-    const consequence = borrower.corp ? `${borrower.corp.ticker} would become insolvent` : 'you would go bankrupt';
+    const consequence = borrower.corp ? `${borrower.corp.ticker} would go bust` : 'you would go bankrupt';
     let verdict = after.failing
         ? `<p class="outlook-advice">Still ${formatMoney(after.shortfall)} short: ${consequence} at End Turn.</p>`
         : '';
@@ -165,19 +165,32 @@ function borrowingAvailable(account, replacedOwed = 0) {
 
 function overLimitProblem(account, amount, replacedOwed = 0) {
     const available = borrowingAvailable(account, replacedOwed);
-    return amount > available + 0.005 ? `That's over the ${formatMoney(available)} you can borrow, so it would be refused.` : '';
+    return amount > available + 0.005 ? `That's over the ${formatMoney(available)} you can borrow.` : '';
 }
 
-// The borrowing limit as a sum: 90% of book value, less what is owed.
+// The borrowing limit as a gauge: how much of what the borrower owns is borrowed
+// (with the loan being typed, adding), against the 90% cap, and what is left.
 // replacedOwed: loans being refinanced, which don't count as owed.
-function borrowingLimitHtml(account, corp, replacedOwed = 0) {
+function borrowingLimitHtml(account, corp, replacedOwed = 0, adding = 0) {
     const borrowing = account?.borrowing;
     if (!borrowing) return '';
+    const worth = Number(borrowing.bookValue || 0);
     const owed = Math.max(0, Number(borrowing.owed || 0) - replacedOwed);
     const available = borrowingAvailable(account, replacedOwed);
-    const whose = corp ? `${corp.ticker}'s properties` : 'your properties and shares';
-    const rows = [outlookRow(`90% of the ${formatMoney(borrowing.bookValue)} book value of ${whose}`, formatMoney(borrowing.limit))];
-    if (owed > 0) rows.push(outlookRow(replacedOwed > 0 ? 'Other loans owed' : 'Already owed', signedMoney(-owed)));
-    rows.push(outlookRow('You can borrow up to', formatMoney(available), 'is-total'));
-    return `<dl class="outlook-rows">${rows.join('')}</dl>`;
+    const after = owed + Math.max(0, adding);
+    const pct = value => (worth > 0 ? Math.round((value / worth) * 100) : 0);
+    const whose = corp ? `${corp.ticker} owns` : 'you own';
+    const over = after > Number(borrowing.limit || 0) + 0.005;
+    return `
+        <div class="leverage-gauge${over ? ' is-over' : ''}">
+            <div class="leverage-head">
+                <span>${corp ? `${escapeHtml(corp.ticker)} can` : 'You can'} borrow up to</span>
+                <strong class="money">${formatMoney(available)}</strong>
+            </div>
+            <meter class="leverage-meter" min="0" max="${worth || 1}" low="${(worth * 0.6).toFixed(2)}" high="${(Number(borrowing.limit || 0) * 0.95).toFixed(2)}" optimum="0" value="${Math.min(after, worth || 1).toFixed(2)}" aria-label="Borrowed against what ${whose}"></meter>
+            <div class="leverage-foot">
+                <span>${adding > 0 && owed > 0 ? `${pct(owed)}% → ` : ''}${pct(after)}% of the ${formatMoney(worth)} ${whose}</span>
+                <span>Max 90%</span>
+            </div>
+        </div>`;
 }

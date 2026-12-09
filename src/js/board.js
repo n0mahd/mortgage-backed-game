@@ -309,6 +309,8 @@ function renderBoardFocus(gameState, position) {
 
 // Whose turn it is, the dice, and Roll Dice when that's the only move to make.
 // Anything more involved (buying, jail, debts) sends the player to the Game tab.
+// Only on the Board tab itself: from 1024px the board also sits beside the Game
+// tab, whose dock already has the move, and one Roll Dice per screen is enough.
 function renderBoardTurn(gameState, currentUserId) {
     const current = gameState.players[gameState.currentPlayerIndex];
     if (!current) return '';
@@ -323,7 +325,8 @@ function renderBoardTurn(gameState, currentUserId) {
     if (gameState.ended) label = 'Game over';
     else if (gameState.paused) label = 'Paused by the host';
     let action = '';
-    if (isMine && !gameState.ended && !gameState.paused) {
+    const onBoardTab = typeof document === 'undefined' || document.body?.dataset.section === 'board';
+    if (isMine && !gameState.ended && !gameState.paused && onBoardTab) {
         const simpleRoll = !hasRolled && !rollAgain && !current.inJail && gameState.auction?.status !== 'open';
         action = simpleRoll
             ? '<button class="btn btn-gold btn-sm" data-game-action="roll-dice">Roll Dice</button>'
@@ -362,7 +365,7 @@ const BOARD_LEGEND = `<p class="board-legend">
     <span><span class="board-owner-tag is-sample">TIC</span> corporation</span>
     <span><span class="board-house">3</span> houses</span>
     <span><span class="board-hotel">H</span> hotel</span>
-    <span><span class="board-legend-band"></span> colour set</span>
+    <span><span class="board-legend-band"></span> color set</span>
 </p>`;
 
 // recentEvents: newest first, as loaded for the Recent events tab.

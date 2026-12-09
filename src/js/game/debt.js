@@ -4,7 +4,8 @@
 // Turn previews and the limit sum are in debt-outlook.js.
 // Part of the game page; reads game.js's state. Buttons run via action-dispatcher.js.
 
-// Debt page: your loans (balances, autopay, payments), new loans and refinancing.
+// The sheet's panes, as tabs: Borrow, Active, Refinance, Autopay (what End Turn
+// takes). The tabs drive the #debtAction select, which scripts can also set.
 function openDebtModal() {
     const canAct = canMakeAnytimeMove();
     const select = document.getElementById('debtAction');
@@ -12,14 +13,16 @@ function openDebtModal() {
         option.disabled = !canAct;
     });
     select.value = canAct && !getManagedLoans().length ? 'issue' : 'loans';
-    // The rate is a house rule, so it's said where a new loan is set up.
-    document.getElementById('loanRatesHint').textContent = `${LoanMath.loanRate(currentGame.game_state)}% interest per turn.`;
+    // The rate is a house rule: a chip in the header.
+    document.getElementById('loanRatesHint').textContent = `${LoanMath.loanRate(currentGame.game_state)}% / turn`;
     document.getElementById('debtIssuer').innerHTML = debtIssuerOptionsHtml();
+    document.getElementById('debtIssuerGroup').hidden = debtBorrowers().length < 2;
     document.getElementById('loanAmount').value = '';
     ['loan', 'refinance'].forEach(prefix => {
         fillLoanTermOptions(`${prefix}Term`);
         document.getElementById(`${prefix}Term`).value = String(LoanMath.DEFAULT_LOAN_TERM);
         document.getElementById(`${prefix}Autopay`).value = 'pay_down';
+        renderTermChips(prefix);
     });
     renderLoanList();
     renderBorrowingLimit();
@@ -44,8 +47,18 @@ function renderLoanList() {
     if (!container) return;
     renderEndTurnOutlook();
     const loans = getManagedLoans();
+    const count = document.getElementById('debtActiveCount');
+    if (count) {
+        count.textContent = String(loans.length);
+        count.hidden = !loans.length;
+    }
+    document.getElementById('autopayEmpty')?.toggleAttribute('hidden', loans.length > 0);
     if (!loans.length) {
-        container.innerHTML = '<p class="empty-state">No loans. Choose "Take a new loan" to borrow against a property.</p>';
+        const available = borrowingAvailable(currentPlayerData);
+        const cta = canMakeAnytimeMove() && available > 0 && Number.isFinite(available)
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-debt-tab-go="issue">Borrow up to ${formatMoney(available)}</button>`
+            : '';
+        container.innerHTML = `<div class="empty-state debt-empty"><p>No loans.</p>${cta}</div>`;
         return;
     }
     const isMyTurn = isCurrentUsersTurn();
@@ -65,12 +78,12 @@ function renderLoanRow(debt, corp, isMyTurn, canAct) {
     // only what they don't show is said.
     let schedule = '';
     if (status.dueInFull) {
-        const when = status.dueThisTurn ? 'when you end this turn' : `at the end of ${corp ? 'the chairman\'s' : 'your'} next turn`;
-        schedule = `${formatMoney(status.nextPayment)} is due in full ${when}. If there isn't the cash, ${corp ? `${corp.ticker} becomes insolvent` : 'you go bankrupt'}.`;
+        const when = status.dueThisTurn ? 'this turn' : 'next turn';
+        schedule = `${formatMoney(status.nextPayment)} due ${when}, or ${corp ? `${corp.ticker} goes bust` : 'you go bankrupt'}.`;
     } else if (status.autopay === 'interest_only') {
-        schedule = 'The whole balance is due when the term ends.';
+        schedule = 'Balance due when the term ends.';
     } else if (status.autopay === 'off') {
-        schedule = `${formatMoney(status.interestNext)} interest is added to the balance at End Turn.`;
+        schedule = `+${formatMoney(status.interestNext)} interest at End Turn.`;
     }
     const autopayOptions = LoanMath.AUTOPAY_MODES.map(mode => {
         const amount = mode.value === 'pay_down' ? status.installment : mode.value === 'interest_only' ? status.interestNext : 0;
@@ -87,7 +100,7 @@ function renderLoanRow(debt, corp, isMyTurn, canAct) {
             ${corp ? `<p class="debt-detail">${escapeHtml(corp.ticker)}</p>` : ''}
             ${schedule ? `<p class="loan-schedule">${escapeHtml(schedule)}</p>` : ''}
             <div class="loan-autopay">
-                <label class="field-label" for="${escapeHtml(autopayId)}">Autopay each turn</label>
+                <label class="field-label" for="${escapeHtml(autopayId)}">Autopay</label>
                 <select id="${escapeHtml(autopayId)}" data-loan-autopay ${ids}${status.dueInFull ? ' disabled' : ''}>${autopayOptions}</select>
             </div>
             <div class="loan-pay">
@@ -100,7 +113,7 @@ function renderLoanRow(debt, corp, isMyTurn, canAct) {
                     <button type="button" class="btn btn-success btn-sm" data-loan-payoff ${ids}${payDisabled || (cash < status.balance ? ' disabled' : '')}>Pay off ${formatMoney(status.balance)}</button>
                     <button type="button" class="btn ${status.dueInFull ? 'btn-primary' : 'btn-secondary'} btn-sm" data-loan-refinance ${ids}${payDisabled}>Refinance</button>
                 </div>
-                ${canAct ? (cash < status.balance ? `<p class="debt-detail">Paying off needs ${formatMoney(status.balance)}; ${corp ? `${corp.ticker} has` : 'you have'} ${formatMoney(cash)}.</p>` : '') : '<p class="debt-detail">Payments wait while an auction is open or the game is paused. Autopay can be changed any time.</p>'}
+                ${canAct ? '' : '<p class="debt-detail">Payments wait for the auction or the pause to end.</p>'}
             </div>
         </article>
     `;
@@ -132,12 +145,12 @@ async function handleLoanListClick(event) {
     } else {
         amount = parseFloat(document.getElementById(`loan-pay-${loan.debt.id}`).value);
         if (!(amount > 0)) {
-            alert('Enter an amount to pay.');
+            showSheetError('debtModal', 'Enter an amount to pay.');
             return;
         }
     }
     await submitGameAction('pay_debt', { debtId: loan.debt.id, corpId: loan.corp ? loan.corp.id : undefined, amount }, {
-        errorText: 'Failed to pay the loan',
+        errorText: "Couldn't pay the loan. Nothing changed.",
         onSaved: renderLoanList,
     });
 }
@@ -148,7 +161,7 @@ async function handleLoanAutopayChange(event) {
     const loan = findManagedLoan(input);
     if (!loan) return;
     await submitGameAction('set_debt_autopay', { debtId: loan.debt.id, corpId: loan.corp ? loan.corp.id : undefined, autopay: input.value }, {
-        errorText: 'Failed to change autopay',
+        errorText: "Couldn't change autopay. Nothing changed.",
     });
     // Redraw either way, so a refused change puts the choice back.
     renderLoanList();
@@ -170,8 +183,9 @@ function renderLoanTerms(prefix) {
     const autopay = document.getElementById(`${prefix}Autopay`).value;
     const rate = LoanMath.loanRate(currentGame.game_state);
     const quote = document.getElementById(`${prefix}TermQuote`);
+    renderTermChips(prefix);
     if (!(amount > 0)) {
-        quote.textContent = 'Enter an amount to see the payments.';
+        quote.textContent = '';
         return;
     }
     const q = LoanMath.loanQuote(amount, rate, turns);
@@ -181,7 +195,23 @@ function renderLoanTerms(prefix) {
         quote.textContent = `${formatMoney(q.interest)} interest a turn, then ${formatMoney(q.finalPayment)} on the last turn: ${formatMoney(q.interestOnlyTotal)} in total.`;
     } else {
         const owed = Math.round(amount * Math.pow(1 + rate / 100, turns) * 100) / 100;
-        quote.textContent = `Nothing is taken until the last turn, when ${formatMoney(owed)} is due with the interest added (less anything you pay before then).`;
+        quote.textContent = `Nothing taken until the last turn, then ${formatMoney(owed)} with interest.`;
+    }
+}
+
+// The term as chips (5t to 30t); the select underneath keeps the value.
+function renderTermChips(prefix) {
+    const container = document.getElementById(`${prefix}TermChips`);
+    const select = document.getElementById(`${prefix}Term`);
+    if (!container || !select) return;
+    const current = select.value;
+    const html = Array.from(select.options).map(option => {
+        const on = option.value === current;
+        return `<button type="button" class="term-chip" role="radio" aria-checked="${on}" data-term-chip="${escapeHtml(prefix)}" data-term="${escapeHtml(option.value)}" aria-label="${escapeHtml(option.textContent)}">${escapeHtml(option.value)}t</button>`;
+    }).join('');
+    if (container.dataset.html !== html) {
+        container.innerHTML = html;
+        container.dataset.html = html;
     }
 }
 
@@ -191,7 +221,7 @@ function selectedLoanTerm(selectId) {
 
 function debtIssuerOptionsHtml() {
     return debtBorrowers().map(borrower =>
-        `<option value="${escapeHtml(borrower.key)}">${escapeHtml(borrower.corp ? borrower.corp.ticker : 'Personal')}</option>`
+        `<option value="${escapeHtml(borrower.key)}">${escapeHtml(borrower.corp ? borrower.corp.ticker : 'You')}</option>`
     ).join('');
 }
 
@@ -206,7 +236,7 @@ function canManageCorporationDebtUi(corp, userId) {
 }
 
 // The borrowing limit the server worked out: all of a borrower's loans may reach
-// 90% of the book value of their properties and shares (a corporation: its properties).
+// 90% of what they own (a company: its properties).
 function selectedBorrower() {
     const issuer = document.getElementById('debtIssuer')?.value || 'player';
     return debtBorrowers().find(borrower => borrower.key === issuer) || debtBorrowers()[0];
@@ -215,14 +245,15 @@ function selectedBorrower() {
 // The limit, and what the loan typed would leave at End Turn.
 function renderBorrowingLimit() {
     const borrower = selectedBorrower();
-    document.getElementById('loanLimit').innerHTML = borrowingLimitHtml(borrower.account, borrower.corp);
+    const amount = parseFloat(document.getElementById('loanAmount').value);
+    document.getElementById('loanLimit').innerHTML = borrowingLimitHtml(borrower.account, borrower.corp, 0, amount > 0 ? amount : 0);
     const shortfall = borrowerOutlook(borrower).shortfall;
     const hint = document.getElementById('loanShortfallHint');
     hint.hidden = !(shortfall > 0);
     hint.textContent = shortfall > 0
-        ? `As things stand, ${borrower.corp ? `${borrower.corp.ticker} is` : 'you are'} ${formatMoney(shortfall)} short at End Turn: borrow at least that much${(borrower.account.debts || []).some(debt => Number(debt.turnsRemaining || 0) <= 1) ? ', or refinance the loan that\'s due instead' : ''}.`
+        ? `${borrower.corp ? `${borrower.corp.ticker} is` : "You're"} ${formatMoney(shortfall)} short at End Turn. Borrow at least that${(borrower.account.debts || []).some(debt => Number(debt.turnsRemaining || 0) <= 1) ? ', or refinance the loan that\'s due' : ''}.`
         : '';
-    const amount = parseFloat(document.getElementById('loanAmount').value);
+    renderLoanSliderAndPresets(borrower, shortfall);
     renderDebtPreview('loanPreview', borrower, amount > 0 ? {
         cash: Number(borrower.account.cash || 0) + amount,
         debts: [...(borrower.account.debts || []), proposedLoan(amount, selectedLoanTerm('loanTerm'), document.getElementById('loanAutopay').value)],
@@ -256,7 +287,7 @@ function openRefinanceFor(key, debtIds) {
     document.getElementById('debtAction').value = 'refinance';
     toggleDebtForm();
     document.getElementById('refinanceBorrower').value = key;
-    document.getElementById('refinanceBorrowerGroup').style.display = refinanceBorrowers().length > 1 ? '' : 'none';
+    document.getElementById('refinanceBorrowerGroup').hidden = refinanceBorrowers().length < 2;
     renderRefinanceDebtOptions();
     document.querySelectorAll('#debtsToRefinance input[type="checkbox"]').forEach(input => {
         input.checked = debtIds.includes(input.dataset.debtId);
@@ -269,9 +300,9 @@ function renderRefinanceBorrowerOptions() {
     const select = document.getElementById('refinanceBorrower');
     const previous = select.value;
     const borrowers = refinanceBorrowers();
-    select.innerHTML = borrowers.map(borrower => `<option value="${escapeHtml(borrower.key)}">${escapeHtml(borrower.corp ? borrower.corp.ticker : 'Personal')}</option>`).join('');
+    select.innerHTML = borrowers.map(borrower => `<option value="${escapeHtml(borrower.key)}">${escapeHtml(borrower.corp ? borrower.corp.ticker : 'You')}</option>`).join('');
     if (borrowers.some(borrower => borrower.key === previous)) select.value = previous;
-    document.getElementById('refinanceBorrowerGroup').style.display = borrowers.length > 1 ? '' : 'none';
+    document.getElementById('refinanceBorrowerGroup').hidden = borrowers.length < 2;
     renderRefinanceDebtOptions();
 }
 
@@ -287,7 +318,7 @@ function renderRefinanceDebtOptions() {
         </div>
     `).join('');
 
-    document.getElementById('debtsToRefinance').innerHTML = debtsHtml || '<p class="empty-state">No loans to refinance. Loans you or your corporations take out appear here.</p>';
+    document.getElementById('debtsToRefinance').innerHTML = debtsHtml || '<p class="empty-state">No loans to refinance.</p>';
     document.getElementById('refinanceAmount').value = debts.length === 1 ? debtAmountInputValue(debtPrincipal(debts[0])) : '';
     lastRefinancePayoff = getRefinancePayoffAmount();
     renderLoanTerms('refinance');
@@ -352,15 +383,15 @@ function updateRefinanceSummary() {
     summary.classList.remove('debt-flow-warning');
     renderRefinancePreview(borrower, selected);
     if (!borrower || !selected.length) {
-        summary.textContent = borrower ? 'Select the loans to replace.' : '';
+        summary.textContent = borrower ? 'Tick the loans to replace.' : '';
         return;
     }
     const payoff = getRefinancePayoffAmount();
     const amount = parseFloat(document.getElementById('refinanceAmount').value);
     const whose = borrower.corp ? `${borrower.corp.ticker}'s` : 'your';
-    const balance = `Selected balance ${formatMoney(payoff)}.`;
+    const balance = `Balance ${formatMoney(payoff)}.`;
     if (!(amount > 0)) {
-        summary.textContent = `${balance} Enter more to take out cash, or less to pay it down from ${whose} cash.`;
+        summary.textContent = `${balance} More takes out cash; less pays down from ${whose} cash.`;
         return;
     }
     const difference = Math.round((amount - payoff) * 100) / 100;
@@ -368,14 +399,14 @@ function updateRefinanceSummary() {
     if (difference > 0) {
         const available = Number(borrower.account.borrowing?.limit || 0)
             - Math.max(0, Number(borrower.account.borrowing?.owed || 0) - payoff);
-        summary.textContent = `${balance} ${formatMoney(difference)} more is added to ${whose} cash.`;
+        summary.textContent = `${balance} +${formatMoney(difference)} to ${whose} cash.`;
         summary.classList.toggle('debt-flow-warning', borrower.account.borrowing && amount > available + 0.005);
     } else if (difference < 0) {
         const short = -difference > cash + 0.005;
-        summary.textContent = `${balance} ${formatMoney(-difference)} is paid down from ${whose} cash${short ? `, which has only ${formatMoney(cash)}` : ''}.`;
+        summary.textContent = `${balance} −${formatMoney(-difference)} from ${whose} cash${short ? ` (only ${formatMoney(cash)} there)` : ''}.`;
         summary.classList.toggle('debt-flow-warning', short);
     } else {
-        summary.textContent = 'No cash changes hands.';
+        summary.textContent = `${balance} No cash moves.`;
     }
 }
 
@@ -391,7 +422,7 @@ function renderRefinancePreview(borrower, selected) {
     const cash = Number(borrower.account.cash || 0);
     let problem = '';
     if (amount > payoff) problem = overLimitProblem(borrower.account, amount, payoff);
-    else if (payoff - amount > cash + 0.005) problem = `Paying down ${formatMoney(payoff - amount)} needs more than the ${formatMoney(cash)} cash there is, so it would be refused.`;
+    else if (payoff - amount > cash + 0.005) problem = `Paying down ${formatMoney(payoff - amount)} needs more than the ${formatMoney(cash)} there is.`;
     renderDebtPreview('refinancePreview', borrower, {
         cash: Number(borrower.account.cash || 0) + amount - payoff,
         debts: [
@@ -403,17 +434,91 @@ function renderRefinancePreview(borrower, selected) {
 
 function toggleDebtForm() {
     const action = document.getElementById('debtAction').value;
-    document.getElementById('loanRatesHint').hidden = action === 'loans';
-    document.getElementById('loansView').style.display = action === 'loans' ? 'block' : 'none';
-    document.getElementById('issueDebtForm').style.display = action === 'issue' ? 'block' : 'none';
-    document.getElementById('refinanceDebtForm').style.display = action === 'refinance' ? 'block' : 'none';
+    const select = document.getElementById('debtAction');
+    document.querySelectorAll('#debtModal [data-debt-tab]').forEach(tab => {
+        const on = tab.dataset.debtTab === action;
+        tab.setAttribute('aria-selected', String(on));
+        tab.setAttribute('tabindex', on ? '0' : '-1');
+        tab.disabled = !!select.querySelector(`option[value="${tab.dataset.debtTab}"]`)?.disabled;
+    });
+    document.getElementById('loansView').hidden = action !== 'loans';
+    document.getElementById('autopayView').hidden = action !== 'autopay';
+    document.getElementById('issueDebtForm').hidden = action !== 'issue';
+    document.getElementById('refinanceDebtForm').hidden = action !== 'refinance';
     const processButton = document.getElementById('process-debt-btn');
-    processButton.style.display = action === 'loans' ? 'none' : '';
+    processButton.hidden = action === 'loans' || action === 'autopay';
     processButton.textContent = action === 'refinance' ? 'Refinance' : 'Take loan';
-    if (action === 'loans') renderLoanList();
+    showSheetError('debtModal', '');
+    if (action === 'loans' || action === 'autopay') renderLoanList();
     // Paying a loan off frees borrowing room; redraw it whenever the form opens.
     if (action === 'issue') renderBorrowingLimit();
     if (action === 'refinance') renderRefinanceBorrowerOptions();
+}
+
+// A tab click picks the pane through the select, so both stay in step.
+function selectDebtTab(name) {
+    const select = document.getElementById('debtAction');
+    const option = select.querySelector(`option[value="${name}"]`);
+    if (!option || option.disabled) return;
+    select.value = name;
+    toggleDebtForm();
+}
+
+// The amount slider and quick chips under the amount: a share of what can be
+// borrowed, everything, or exactly the End Turn shortfall.
+function renderLoanSliderAndPresets(borrower, shortfall) {
+    const slider = document.getElementById('loanAmountSlider');
+    const presets = document.getElementById('loanPresets');
+    const input = document.getElementById('loanAmount');
+    if (!slider || !presets) return;
+    const available = borrowingAvailable(borrower.account);
+    const max = Number.isFinite(available) ? Math.floor(available) : 0;
+    slider.max = String(max);
+    slider.hidden = max <= 0;
+    slider.value = String(Math.min(max, Math.max(0, Math.round(parseFloat(input.value) || 0))));
+    const chips = [];
+    if (shortfall > 0 && shortfall <= max) chips.push({ amount: Math.ceil(shortfall), label: `Cover ${formatMoney(Math.ceil(shortfall))}` });
+    [0.25, 0.5].forEach(share => {
+        const amount = Math.floor(max * share);
+        if (amount >= 10) chips.push({ amount, label: formatMoney(amount) });
+    });
+    if (max > 0) chips.push({ amount: max, label: `Max ${formatMoney(max)}` });
+    const html = chips.map(chip => `<button type="button" class="chip-option" data-loan-preset="${chip.amount}">${escapeHtml(chip.label)}</button>`).join('');
+    if (presets.dataset.html !== html) {
+        presets.innerHTML = html;
+        presets.dataset.html = html;
+    }
+    presets.hidden = !chips.length;
+}
+
+// Clicks inside the sheet that aren't buttons with their own handlers: tabs,
+// term chips, amount presets and the empty state's Borrow button.
+function handleDebtSheetClick(event) {
+    const tab = event.target.closest('[data-debt-tab], [data-debt-tab-go]');
+    if (tab) {
+        selectDebtTab(tab.dataset.debtTab || tab.dataset.debtTabGo);
+        return;
+    }
+    const chip = event.target.closest('[data-term-chip]');
+    if (chip) {
+        const prefix = chip.dataset.termChip;
+        document.getElementById(`${prefix}Term`).value = chip.dataset.term;
+        renderLoanTerms(prefix);
+        if (prefix === 'loan') renderBorrowingLimit(); else updateRefinanceSummary();
+        return;
+    }
+    const preset = event.target.closest('[data-loan-preset]');
+    if (preset) {
+        document.getElementById('loanAmount').value = preset.dataset.loanPreset;
+        renderLoanTerms('loan');
+        renderBorrowingLimit();
+    }
+}
+
+function handleLoanSliderInput(event) {
+    document.getElementById('loanAmount').value = event.target.value === '0' ? '' : event.target.value;
+    renderLoanTerms('loan');
+    renderBorrowingLimit();
 }
 
 async function processDebt() {
@@ -433,7 +538,7 @@ async function issueDebt() {
     const corpId = issuerType === 'corporation' ? issuer.split(':')[1] : null;
 
     if (!loanAmount) {
-        alert('Please enter a loan amount');
+        showSheetError('debtModal', 'Enter how much to borrow.');
         return;
     }
 
@@ -444,7 +549,7 @@ async function issueDebt() {
         issuerType,
         corpId,
     }, {
-        errorText: 'Failed to issue debt',
+        errorText: "Couldn't take the loan. Nothing changed.",
         onSaved: () => closeModal('debtModal'),
     });
 }
@@ -455,12 +560,12 @@ async function refinanceDebt() {
     const refinanceAmount = parseFloat(document.getElementById('refinanceAmount').value);
 
     if (!borrower || !selectedItems.length) {
-        alert('Select at least one loan to refinance.');
+        showSheetError('debtModal', 'Tick at least one loan.');
         return;
     }
 
     if (!(refinanceAmount > 0)) {
-        alert('Enter the new loan amount. To clear the loans instead, pay them off from Your loans.');
+        showSheetError('debtModal', 'Enter the new loan amount. To clear a loan, pay it off from Active.');
         return;
     }
 
@@ -471,7 +576,7 @@ async function refinanceDebt() {
         autopay: document.getElementById('refinanceAutopay').value,
         corpId: borrower.corp ? borrower.corp.id : undefined,
     }, {
-        errorText: 'Failed to refinance debt',
+        errorText: "Couldn't refinance. Nothing changed.",
         onSaved: () => closeModal('debtModal'),
     });
 }

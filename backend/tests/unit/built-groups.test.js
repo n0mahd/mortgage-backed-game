@@ -95,7 +95,7 @@ describe('colour groups with buildings stay together', () => {
         expectRefused(() => applyAction(aliceBuiltOrange(), 'alice', {
             type: 'trade',
             payload: { player1Id: 'alice', player2Id: 'bob', player1Cash: 0, player2Cash: 300, player1AssetIds: [], player2AssetIds: [] },
-        }), /Unknown action type/);
+        }), /That\ move\ isn't\ available\./);
     });
 
     test('a street in a built group cannot be traded into an LLC', () => {

@@ -68,7 +68,7 @@ describe('going to Jail ends the turn', () => {
         expect(alice.position).toBe(10);
         expect(alice.diceRolled).toBe(true);
         expect(() => applyAction(after, 'alice', { type: 'roll_dice', payload: {} }, { dice: [2, 2] }))
-            .toThrow('Dice already rolled this turn');
+            .toThrow("You've already rolled.");
         expect(() => applyAction(after, 'alice', { type: 'pay_jail_fine', payload: {} }))
             .toThrow('Jail choice must be made before rolling');
 

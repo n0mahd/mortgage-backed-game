@@ -412,13 +412,8 @@ function roomStatusClass(status) {
     return ROOM_STATUS_LABELS[status] ? status : 'waiting';
 }
 
-window.addEventListener('click', (event) => {
-    const target = event.target;
-    if (!target.classList.contains('modal')) return;
-    if (target.id === 'manageRoomModal' || target.id === 'manageAgentKeyModal') return; // manage-room.js closes these
-    closeModal(target.id);
-});
-
+// Escape, the close button and a tap on the backdrop click each sheet's own
+// Cancel or Done button (setupDialogs in ui.js).
 document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('logout-btn')?.addEventListener('click', onLogoutClick);
     document.getElementById('guest-logout-confirm-btn')?.addEventListener('click', handleLogout);

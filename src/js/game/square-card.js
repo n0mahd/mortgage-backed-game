@@ -109,6 +109,21 @@ function renderSquareStamp(stamp) {
     return `<div class="square-card-body has-stamp"><span class="square-stamp ${stamp.tone}">${escapeHtml(text)}</span></div>`;
 }
 
+// Under a deed for sale: how much of the set the buyer would hold, the cash it
+// leaves them, and what it adds to what they can borrow (loans may reach 90% of
+// what a player owns, debt.js on the server).
+function renderDeedFacts(gameState, property, buyer) {
+    const group = gameState.properties.filter(prop => prop.color === property.color);
+    const ownedAfter = group.filter(prop => prop.ownerId === buyer.userId || prop.id === property.id).length;
+    const price = Number(property.price || 0);
+    const facts = [
+        `${ownedAfter} of ${group.length} ${squareGroupNoun(property.color, group.length)}`,
+        `Borrow up to ${formatMoney(Math.floor(price * 0.9))} on it`,
+    ];
+    if (buyer.userId === currentUser?.id) facts.push(`Cash ${formatMoney(buyer.cash)} → ${formatMoney(Number(buyer.cash) - price)}`);
+    return `<ul class="deed-facts">${facts.map(fact => `<li>${escapeHtml(fact)}</li>`).join('')}</ul>`;
+}
+
 function renderSquareCardShell({ name, kind, color, badge = '', body = '', plain = false }) {
     return `
         <section class="square-card${plain ? ' is-plain' : ''}"${color ? ` style="--square-color:${escapeHtml(color)};--square-ink:${escapeHtml(getReadableTextColor(color))}"` : ''} aria-label="${escapeHtml(name)}">
@@ -144,7 +159,7 @@ function renderSquareCard(gameState, currentPlayer) {
             name: propertyShortName(property),
             kind: `${groupName} · for sale`,
             color,
-            body: `<div class="square-card-body">${renderRentLadder(gameState, property, currentPlayer.userId)}</div>`,
+            body: `<div class="square-card-body">${renderRentLadder(gameState, property, currentPlayer.userId)}${renderDeedFacts(gameState, property, currentPlayer)}</div>`,
         });
     }
 

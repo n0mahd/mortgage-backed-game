@@ -416,7 +416,7 @@ function renderCorporationTradeAssets(container, playerNumber, corp, holderKey) 
             <input type="number" class="trade-new-shares-input" id="${playerNumber}NewShares" data-corp-id="${escapeHtml(corp.id)}" min="0" step="1" value="0">
             <label for="${playerNumber}NewShares">New ${escapeHtml(corp.ticker)} shares</label>
         </div>` : '';
-    container.innerHTML = (propsHtml + sharesHtml + newSharesHtml) || `<p class="empty-state">${escapeHtml(corp.ticker)} has no properties or treasury shares to offer. It can still pay cash.</p>`;
+    container.innerHTML = (propsHtml + sharesHtml + newSharesHtml) || `<p class="empty-state">${escapeHtml(corp.ticker)} has no properties or shares to offer. It can still pay cash.</p>`;
     container.dataset.playerId = holderKey;
     if (kept) {
         container.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = kept.checked.has(input.value); });
@@ -636,8 +636,11 @@ function useEvenShares() {
     updateMarketActionState();
 }
 
-// Market panes: New trade, Send money, Trade proposals, Rule proposals, Past trades.
-const MARKET_PANES = ['trade', 'payment', 'proposals', 'rules', 'history'];
+// Market panes: Trade, Send cash, Deals (open offers, then past deals). House
+// rules live in the Rules drawer (rule-proposals.js), not here.
+const MARKET_PANES = ['trade', 'payment', 'proposals'];
+// Older names some links and tests still use.
+const MARKET_PANE_ALIASES = { history: 'proposals' };
 let marketPane = null;
 
 function bindMarketTabs() {
@@ -646,8 +649,6 @@ function bindMarketTabs() {
     tablist.addEventListener('click', event => {
         const tab = event.target.closest('[data-market-pane]');
         if (!tab) return;
-        // A message about one pane's last action doesn't belong on the next one.
-        if (tab.dataset.marketPane !== marketPane) showMarketStatus('');
         showMarketPane(tab.dataset.marketPane);
     });
     tablist.addEventListener('keydown', event => {
@@ -660,7 +661,14 @@ function bindMarketTabs() {
 }
 
 function showMarketPane(name) {
+    if (name === 'rules') {
+        RuleProposals.open();
+        return;
+    }
+    name = MARKET_PANE_ALIASES[name] || name;
     if (!MARKET_PANES.includes(name)) return;
+    // A message about one pane's last action doesn't belong on the next one.
+    if (name !== marketPane) showMarketStatus('');
     marketPane = name;
     MARKET_PANES.forEach(pane => {
         const selected = pane === name;
@@ -669,8 +677,6 @@ function showMarketPane(name) {
         tab?.setAttribute('tabindex', selected ? '0' : '-1');
         document.getElementById(`marketPane-${pane}`)?.toggleAttribute('hidden', !selected);
     });
-    // Looking at Rule proposals clears the vote badge on the Market tab.
-    RuleProposals.updateVoteBadge();
 }
 
 // Opens the Market tab on one pane, from elsewhere on the page.
@@ -695,9 +701,8 @@ function hasTradeOfferAwaitingMe() {
     return tradeProposalsAwaitingMe() > 0;
 }
 
-// The pane a vote or offer waiting on you opens: Rule proposals, then Trade proposals.
+// The pane an offer waiting on you opens: Deals.
 function marketPaneWaitingOnMe() {
-    if (RuleProposals.needsMyVote()) return 'rules';
     if (hasTradeOfferAwaitingMe()) return 'proposals';
     return null;
 }
@@ -835,6 +840,15 @@ function updateTradeCashLimit(side) {
     return covered;
 }
 
+// The ⇄ between the two sides: swaps the cash each side puts in.
+function swapTradeCash() {
+    const one = document.getElementById('player1Cash');
+    const two = document.getElementById('player2Cash');
+    if (!one || !two) return;
+    [one.value, two.value] = [two.value || '0', one.value || '0'];
+    updateMarketActionState();
+}
+
 function showMarketStatus(message, type = 'info') {
     const el = document.getElementById('market-status');
     if (!el) {
@@ -855,7 +869,7 @@ function renderTradeOffers() {
     renderPastTrades();
     updateMarketTabs(offers.length + propertyOffers.length + mergerCards.length);
     if (offers.length + propertyOffers.length + mergerCards.length === 0) {
-        setTradeOffersHtml(container, '<p class="empty-state">No pending trade offers</p>');
+        setTradeOffersHtml(container, '<p class="empty-state">No offers right now.</p>');
         return;
     }
 
@@ -963,9 +977,8 @@ function renderPastTrades() {
         .sort((a, b) => String(b.resolvedAt || b.createdAt || '').localeCompare(String(a.resolvedAt || a.createdAt || '')));
     if (past.length === 0) {
         const name = players.find(p => p.userId === pastTradesFilter)?.name;
-        const empty = pastTradesFilter === 'mine' ? "You haven't been in any finished trades yet."
-            : pastTradesFilter === 'all' ? 'No past trades yet.'
-            : `${name || 'This player'} hasn't been in any finished trades yet.`;
+        const empty = pastTradesFilter === 'all' || pastTradesFilter === 'mine' ? 'Nothing yet.'
+            : `Nothing yet for ${name || 'this player'}.`;
         setPastTradesHtml(container, `<p class="empty-state">${escapeHtml(empty)}</p>`);
         return;
     }
@@ -997,7 +1010,7 @@ function renderPastTrades() {
         `;
     }).join('') + (past.length > shown.length ? `
         <div class="trade-history-more">
-            <p>Showing ${shown.length} of ${past.length} trades.</p>
+            <p>${shown.length} of ${past.length}</p>
             <button type="button" class="btn btn-secondary btn-sm" data-game-action="show-more-past-trades">Show more</button>
         </div>` : ''));
 }
@@ -1126,7 +1139,7 @@ function tradeSharesName(lot) {
     const corp = currentGame?.game_state?.corporations?.find(item => item.id === lot.corpId);
     const shares = Number(lot.shares || 0);
     const pct = corp && Number(corp.totalShares) > 0 ? ` (${ShareDeals.percent(shares, corp.totalShares)})` : '';
-    return `${ShareDeals.count(shares)} ${corp ? corp.ticker : 'LLC'} share${shares === 1 ? '' : 's'}${pct}`;
+    return `${ShareDeals.count(shares)} ${corp ? corp.ticker : 'company'} share${shares === 1 ? '' : 's'}${pct}`;
 }
 
 function formatTradeOfferAge(createdAt) {
@@ -1242,13 +1255,13 @@ function renderTradeCounterBanner() {
 
 async function acceptTradeOffer(offerId) {
     await submitGameAction('accept_trade', { offerId }, {
-        errorText: 'Failed to accept trade offer.',
+        errorText: "Couldn't accept the offer. Nothing changed.",
         showError: showMarketError,
         onSaved: result => {
             if (actionEventsInclude(result, 'trade_offer_expired')) {
-                showMarketStatus('Trade offer expired before it could be accepted.', 'error');
+                showMarketStatus('That offer expired before you accepted it.', 'error');
             } else {
-                showMarketStatus('Trade accepted and executed.', 'success');
+                showMarketStatus('Trade done.', 'success');
             }
         },
     });
@@ -1256,22 +1269,29 @@ async function acceptTradeOffer(offerId) {
 
 async function cancelTradeOffer(offerId) {
     await submitGameAction('cancel_trade', { offerId }, {
-        errorText: 'Failed to update trade offer.',
+        errorText: "Couldn't update the offer. Nothing changed.",
         showError: showMarketError,
         onSaved: result => showMarketStatus(actionEventsInclude(result, 'trade_offer_expired')
-            ? 'Trade offer expired and was cleared.'
-            : 'Trade offer updated.', 'success'),
+            ? 'That offer expired.'
+            : 'Offer withdrawn.', 'success'),
     });
 }
 
 async function hostCancelTradeOffer(offerId) {
-    if (!confirm('Cancel this trade offer as host? No cash or properties will move.')) return;
+    const ok = await confirmDialog({
+        title: 'Cancel this offer?',
+        message: 'No cash or property moves.',
+        confirmLabel: 'Cancel offer',
+        cancelLabel: 'Keep it',
+        danger: true,
+    });
+    if (!ok) return;
     await submitGameAction('host_cancel_trade_offer', { offerId }, {
-        errorText: 'Failed to cancel trade offer.',
+        errorText: "Couldn't cancel the offer. Nothing changed.",
         showError: showMarketError,
         onSaved: result => showMarketStatus(actionEventsInclude(result, 'trade_offer_expired')
-            ? 'Trade offer expired and was cleared.'
-            : 'Trade offer canceled by host.', 'success'),
+            ? 'That offer expired.'
+            : 'Offer canceled.', 'success'),
     });
 }
 
@@ -1293,7 +1313,7 @@ async function executeTransaction() {
     if (terms.player1Cash <= 0 && terms.player2Cash <= 0 && terms.player1AssetIds.length === 0 && terms.player2AssetIds.length === 0
         && terms.player1Shares.length === 0 && terms.player2Shares.length === 0
         && !terms.player1NewShares && !terms.player2NewShares) {
-        showMarketStatus('Add cash, property, shares, or a Get Out of Jail Free card before proposing a trade.', 'error');
+        showMarketStatus('Add cash, a property, shares or a Jail card first.', 'error');
         return;
     }
     const short = ['player1', 'player2'].find(side => terms[`${side}Cash`] > tradeCashMax(side));
@@ -1304,7 +1324,7 @@ async function executeTransaction() {
     }
 
     await submitGameAction('propose_trade', terms, {
-        errorText: 'Failed to execute transaction.',
+        errorText: "Couldn't send the offer. Nothing changed.",
         showError: showMarketError,
         onSaved: () => {
             const countered = terms.counterOfferId ? tradeOfferById(terms.counterOfferId) : null;
@@ -1329,7 +1349,7 @@ async function submitTradeAddToCorporation(corp) {
     }
     const issueShares = document.querySelector('#player2Destination input[name="tradeAddReturn"]:checked')?.value === 'shares';
     await submitGameAction('add_to_corporation', { corpId: corp.id, assetIds, issueShares }, {
-        errorText: `Failed to add properties to ${corp.ticker}.`,
+        errorText: `Couldn't add properties to ${corp.ticker}. Nothing changed.`,
         showError: showMarketError,
         onSaved: () => {
             showMarketStatus(`Added to ${corp.ticker}.`, 'success');
@@ -1355,11 +1375,11 @@ function resetTradeForm() {
 async function makePayment() {
     const { to, amount, issueShares } = paymentTerms();
     if (!amount || amount <= 0) {
-        showMarketStatus('Enter a payment amount greater than $0.', 'error');
+        showMarketStatus('Enter an amount above $0.', 'error');
         return;
     }
     if (!to.corp && (!to.player || to.userId === currentUser.id)) {
-        showMarketStatus('Choose a different recipient.', 'error');
+        showMarketStatus('Pick who gets it.', 'error');
         return;
     }
     const payload = to.corp
@@ -1367,7 +1387,7 @@ async function makePayment() {
         : { fromPlayerId: currentUser.id, toPlayerId: to.userId, amount };
 
     await submitGameAction('manual_payment', payload, {
-        errorText: 'Failed to make payment.',
+        errorText: "Couldn't send the money. Nothing changed.",
         showError: showMarketError,
         onSaved: () => {
             showMarketStatus(to.corp ? `Paid into ${to.corp.ticker}.` : `Sent ${formatMoney(amount)} to ${to.player?.name || 'them'}.`, 'success');

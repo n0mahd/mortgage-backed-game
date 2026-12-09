@@ -324,7 +324,7 @@ test.describe('Trading — past transactions', () => {
         await page.getByRole('button', { name: 'Market' }).click();
 
         // An offer is waiting on Alice, so the Market opens on Trade proposals, with its count.
-        await expect(page.getByRole('tab', { name: /Trade proposals/ })).toHaveAttribute('aria-selected', 'true', { timeout: 5000 });
+        await expect(page.getByRole('tab', { name: /^Deals/ })).toHaveAttribute('aria-selected', 'true', { timeout: 5000 });
         await expect(page.locator('#marketProposalsCount')).toHaveText('1');
         await expect(page.locator('#executeTradeBtn')).toBeHidden();
         await page.locator('#tradeOffersList').getByRole('button', { name: 'Decline' }).click();
@@ -384,7 +384,7 @@ test.describe('Trading — counteroffers', () => {
         await offers.getByRole('button', { name: 'Counter' }).click();
 
         // The form holds Bob's terms with Alice's side under You give.
-        await expect(page.getByRole('tab', { name: 'New trade' })).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByRole('tab', { name: /^Trade$/ })).toHaveAttribute('aria-selected', 'true');
         await expect(page.locator('#tradeCounterBanner')).toContainText("Countering Bob's offer");
         await expect(page.locator('#player1Select')).toHaveValue(hostId);
         await expect(page.locator('#player2Select')).toHaveValue(guestId);
@@ -397,7 +397,7 @@ test.describe('Trading — counteroffers', () => {
         await expect(page.locator('#tradeCounterBanner')).toBeHidden();
         await expect(page.locator('#player1-asset-prop-0')).not.toBeChecked();
         await expect(page.locator('#executeTradeBtn')).toHaveText('Send offer');
-        await page.getByRole('tab', { name: /Trade proposals/ }).click();
+        await page.getByRole('tab', { name: /^Deals/ }).click();
         await offers.getByRole('button', { name: 'Counter' }).click();
         await expect(page.locator('#player1-asset-prop-0')).toBeChecked();
 
@@ -407,7 +407,7 @@ test.describe('Trading — counteroffers', () => {
         await expect(offers).toContainText('Your counteroffer to Bob');
         await expect(page.locator('#tradeCounterBanner')).toBeHidden();
 
-        await page.getByRole('tab', { name: 'Past trades' }).click();
+        await page.getByRole('tab', { name: /^Deals/ }).click();
         await expect(page.locator('#market-status')).toBeEmpty();
         const past = page.locator('#pastTradesList .trade-history-card').first();
         await expect(past.locator('.badge')).toHaveText('Countered');

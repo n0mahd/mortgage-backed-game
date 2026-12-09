@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { BASE, BASE_API, apiJson, loginPage, playerState } = require('./helpers');
+const { BASE, BASE_API, apiJson, loginPage, playerState, confirmInApp } = require('./helpers');
 
 async function setupAuctionGame(request) {
     const host = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
@@ -95,8 +95,8 @@ test.describe('Property auctions', () => {
         await expect(page.locator('#auctionPanel')).toContainText('Mediterranean Avenue', { timeout: 5000 });
         await expect(page.locator('#auctionPanel')).toContainText('Closes in', { timeout: 5000 });
 
-        page.once('dialog', dialog => dialog.accept());
         await page.getByRole('button', { name: 'Cancel Auction' }).click();
+        await confirmInApp(page);
         await expect(page.locator('#auctionPanel')).toHaveCount(0, { timeout: 5000 });
         await expect(page.locator('.action-btn-end-turn')).toHaveText('End Turn');
 

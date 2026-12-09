@@ -340,7 +340,7 @@ test.describe('Game mechanics — UI', () => {
 
         // Virginia Ave is unowned: the dock offers Auction and Buy, and no second roll.
         await expect(page.locator('#gameContent .turn-ticket .ticket-title')).toContainText('Your turn');
-        await expect(page.locator('.turn-dock [data-game-action="buy-property"]')).toHaveText('Buy $160');
+        await expect(page.locator('.turn-dock [data-game-action="buy-property"]')).toHaveText('Buy Virginia Ave · $160');
         await expect(page.locator('.turn-dock [data-game-action="start-auction"]')).toBeVisible();
         await expect(page.locator('[data-game-action="roll-dice"]')).toHaveCount(0);
 
@@ -795,12 +795,13 @@ test.describe('Game mechanics — UI', () => {
 
         const modal = page.locator('#corporationModal');
         await expect(modal).toBeVisible({ timeout: 5000 });
-        await expect(modal.locator('.corp-summary')).toContainText('Insolvent');
+        await expect(modal.locator('.corp-summary')).toContainText('Bust');
+        await expect(modal.locator('.corp-summary')).toContainText('Its properties went back to the Bank');
         await modal.locator('.corp-summary').first().click();
-        await expect(modal).toContainText('Insolvent');
-        await expect(modal).toContainText('Properties returned to the Bank');
-        await expect(modal).toContainText('Governance closed after insolvency');
-        await expect(modal).toContainText('No assets');
+        await expect(modal).toContainText('Bust');
+        await expect(modal).toContainText('went bust. Its properties went back to the Bank.');
+        await expect(modal).not.toContainText(/insolven|governance/i);
+        await expect(modal).toContainText('No properties');
         await expect(modal.locator('[data-corp-panel="debt"]')).toHaveCount(0);
         await expect(modal.getByRole('button', { name: /^Buy$/ })).toHaveCount(0);
 

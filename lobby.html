@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#ECF1EC">
+    <meta name="theme-color" content="#E7EFEA">
+    <meta name="color-scheme" content="only light">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Mortgage Backed">
@@ -13,8 +14,8 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <title>My games — Mortgage Backed Monopoly</title>
     <link rel="preload" href="src/assets/fonts/besley-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="src/css/tokens.css?v=14">
-    <link rel="stylesheet" href="src/css/style.css?v=60">
+    <link rel="stylesheet" href="src/css/tokens.css?v=15">
+    <link rel="stylesheet" href="src/css/style.css?v=61">
 </head>
 <body>
     <div class="container">
@@ -96,7 +97,7 @@
             <div id="create-room-error" class="error-message" role="alert"></div>
             <div class="sheet-actions">
                 <button id="create-room-btn" class="btn btn-success">Create Game</button>
-                <button id="cancel-create-room-btn" class="btn btn-secondary">Cancel</button>
+                <button id="cancel-create-room-btn" data-dialog-cancel class="btn btn-secondary">Cancel</button>
             </div>
         </div>
     </div>
@@ -109,7 +110,7 @@
             <div class="sheet-actions">
                 <a id="guest-logout-register" class="btn btn-primary" href="auth.html?mode=register&amp;next=lobby.html">Create an account</a>
                 <button type="button" id="guest-logout-confirm-btn" class="btn btn-danger">Log out anyway</button>
-                <button type="button" id="guest-logout-cancel-btn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="guest-logout-cancel-btn" data-dialog-cancel class="btn btn-secondary">Cancel</button>
             </div>
         </div>
     </div>
@@ -134,7 +135,7 @@
             <div id="set-password-error" class="error-message" role="alert"></div>
             <div class="sheet-actions">
                 <button type="submit" id="set-password-save-btn" class="btn btn-primary">Save Password</button>
-                <button type="button" id="set-password-cancel-btn" class="btn btn-secondary">Cancel</button>
+                <button type="button" id="set-password-cancel-btn" data-dialog-cancel class="btn btn-secondary">Cancel</button>
             </div>
         </form>
     </div>
@@ -154,7 +155,7 @@
                 <input type="text" id="manage-link-url" readonly>
             </div>
             <div class="sheet-actions">
-                <button type="button" id="manage-room-close-btn" class="btn btn-secondary">Done</button>
+                <button type="button" id="manage-room-close-btn" data-dialog-cancel class="btn btn-secondary">Done</button>
             </div>
         </div>
     </div>
@@ -170,7 +171,7 @@
             </div>
             <div class="sheet-actions modal-actions">
                 <button type="button" id="manage-agent-key-copy-btn" class="btn btn-primary">Copy invite</button>
-                <button type="button" id="manage-agent-key-close-btn" class="btn btn-secondary">Done</button>
+                <button type="button" id="manage-agent-key-close-btn" data-dialog-cancel class="btn btn-secondary">Done</button>
             </div>
         </div>
     </div>
@@ -178,8 +179,8 @@
     <script src="/socket.io/socket.io.js"></script>
     <script src="src/js/api.js?v=24"></script>
     <script src="src/js/number-inputs.js?v=1"></script>
-    <script src="src/js/ui.js?v=4"></script>
-    <script src="src/js/manage-room.js?v=5"></script>
-    <script src="src/js/lobby.js?v=24"></script>
+    <script src="src/js/ui.js?v=5"></script>
+    <script src="src/js/manage-room.js?v=6"></script>
+    <script src="src/js/lobby.js?v=25"></script>
 </body>
 </html>

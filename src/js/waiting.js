@@ -287,7 +287,7 @@ function updateStartButtonState(playerCount) {
         startBtn.textContent = 'Need at least 2 players';
     } else {
         startBtn.disabled = false;
-        startBtn.textContent = `Start Game (${playerCount} players)`;
+        startBtn.textContent = `Start game · ${playerCount} players`;
     }
 }
 
@@ -295,7 +295,7 @@ async function copyInviteCode(btn) {
     const code = document.getElementById('invite-code').textContent;
     const originalText = btn.textContent;
     if (!await copyText(code)) {
-        alert('Code: ' + code + '\n\nPlease copy manually.');
+        showToast(`Couldn't copy. The code is ${code}.`, 'error');
         return;
     }
     btn.textContent = 'Copied';
@@ -362,7 +362,8 @@ async function startGameFromLobby() {
 
 async function leaveRoom() {
     const roomName = currentRoom && currentRoom.name ? currentRoom.name : 'this room';
-    if (!confirm(`Leave ${roomName}? Your seat opens for someone else.`)) return;
+    const ok = await confirmDialog({ title: `Leave ${roomName}?`, message: 'Your seat opens for someone else.', confirmLabel: 'Leave', danger: true });
+    if (!ok) return;
 
     try {
         const activeRoomId = currentRoom ? currentRoom.id : roomId;
@@ -379,11 +380,13 @@ async function leaveRoom() {
 
     } catch (error) {
         console.error('Error leaving room:', error);
-        alert('Error leaving room: ' + error.message);
+        showToast(`Couldn't leave: ${error.message}`, 'error');
     }
 }
 
 async function checkGameStatusById(id) {
+    // A waiting room has no game yet: asking for one would only 404.
+    if (!currentRoom || currentRoom.status !== 'in_progress') return;
     try {
         const game = await getGameByRoomId(id);
         if (game && currentRoom && currentRoom.status === 'in_progress') {

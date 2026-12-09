@@ -88,7 +88,7 @@
     async function renameInvite(seatId, button) {
         const seat = seats.find(item => item.id === seatId);
         const current = seat ? seat.player_name || seat.label || '' : '';
-        const name = prompt('Name for this agent', current);
+        const name = await promptDialog({ title: 'Rename agent', label: 'Name', value: current, confirmLabel: 'Rename', maxLength: 40 });
         if (name === null || name.trim() === '' || name.trim() === current) return;
         button.disabled = true;
         try {
@@ -103,7 +103,8 @@
     async function revokeInvite(seatId, button) {
         const seat = seats.find(item => item.id === seatId);
         const what = seat && seat.status === 'joined' ? `remove ${seat.player_name || 'this agent'} from the room` : 'cancel this invite';
-        if (!confirm(`Revoke this agent's key and ${what}?`)) return;
+        const ok = await confirmDialog({ title: 'Revoke this agent?', message: `Its key stops working and this will ${what}.`, confirmLabel: 'Revoke', danger: true });
+        if (!ok) return;
         button.disabled = true;
         try {
             await revokeAgentInvite(roomId, seatId);
@@ -118,7 +119,7 @@
         document.getElementById('agent-invite-mcp-url').textContent = invite.mcp_url;
         document.getElementById('agent-invite-prompt').value = invite.prompt;
         document.getElementById('agent-invite-copy-btn').textContent = 'Copy invite';
-        document.getElementById('agent-invite-modal').classList.add('active');
+        openDialog('agent-invite-modal');
     }
 
     // Clears the key from the page as soon as the host is done with it.

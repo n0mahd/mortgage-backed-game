@@ -51,14 +51,24 @@
         return `${Number.isInteger(value) ? value : value.toFixed(1).replace(/\.0$/, '')}%`;
     }
 
-    // 12,000-share companies: "3,600" and "$0.1125".
+    // 12,000-share companies: "3,600" shares.
     function count(value) {
         return Number(value || 0).toLocaleString('en-US');
     }
 
+    // A share is worth fractions of a cent, so prices read per 1,000 shares:
+    // "$11.70/1k sh", never a four-decimal "$0.0117".
     function perShare(value) {
-        const v = Number(value || 0);
-        return `$${v >= 1 ? v.toFixed(2) : v.toFixed(4)}`;
+        const per1k = Number(value || 0) * 1000;
+        const text = per1k >= 100 ? Math.round(per1k).toLocaleString('en-US') : per1k.toFixed(2);
+        return `$${text}/1k sh`;
+    }
+
+    // What a 1% stake is worth: "$1.40", whole dollars once it's $100 or more.
+    function stakePrice(corp, shareValue) {
+        const value = Math.round(((Number(shareValue || 0) * Number(corp?.totalShares || 0)) / 100) * 100) / 100;
+        const hasCents = value < 100 && Math.round(value * 100) % 100 !== 0;
+        return `$${value.toLocaleString('en-US', { minimumFractionDigits: hasCents ? 2 : 0, maximumFractionDigits: hasCents ? 2 : 0 })}`;
     }
 
     function money(value) {
@@ -171,7 +181,7 @@
                 const shareCorp = corpById(gameState, lot.corpId);
                 const total = Number(shareCorp?.totalShares || 0);
                 const n = Number(lot.shares);
-                parts.push(`${count(n)} of ${count(total)} ${shareCorp ? shareCorp.ticker : 'LLC'} share${n === 1 ? '' : 's'} (${percent(n, total)})`);
+                parts.push(`${count(n)} of ${count(total)} ${shareCorp ? shareCorp.ticker : 'company'} share${n === 1 ? '' : 's'} (${percent(n, total)})`);
             });
             if (side.jailCard) parts.push('a Get Out of Jail Free card');
             const clauses = [];
@@ -331,7 +341,7 @@
         const who = userId => (userId === viewerId ? 'You' : (playerById(gameState, userId)?.name || 'Someone'));
         const names = list(propertyIds.map(id => propertyName(gameState, id)));
         const paid = payWith === 'cash'
-            ? `${money(quote.price)} from the ${corp.ticker} treasury`
+            ? `${money(quote.price)} from ${corp.ticker}'s cash`
             : `${count(newShares)} new ${corp.ticker} share${newShares === 1 ? '' : 's'}`;
         const sentences = [`${who(offererId)} ${offererId === viewerId ? 'give' : 'gives'} ${corp.ticker} ${names} for ${paid}.`];
         const rows = [];
@@ -366,7 +376,7 @@
             }
         });
         if (Math.round(quote.price - quote.value) > 0) {
-            warnings.push(`Paying ${money(quote.price - quote.value)} over book value moves value from the other ${corp.ticker} holders to ${offerer?.name || 'the offerer'}.`);
+            warnings.push(`Paying ${money(quote.price - quote.value)} over fair value moves value from the other ${corp.ticker} holders to ${offerer?.name || 'the offerer'}.`);
         }
         if (payWith !== 'cash' && propertyIds.length && newShares === 0) warnings.push(quote.noSharesReason || 'This price buys no shares.');
         return { sentences, rows, warnings, quote, newShares, stakes, totalAfter };
@@ -447,5 +457,5 @@
         };
     }
 
-    global.ShareDeals = { signedMoney, list, propertyName, summarize, summarizeShareIssue, summarizeContribution, summarizePropertyOffer, contributionQuote, corporationsRunBy, runsCorporation, sharesHeld, isInsolvent, isMerged, isClosed, percent, count, perShare };
+    global.ShareDeals = { signedMoney, list, propertyName, summarize, summarizeShareIssue, summarizeContribution, summarizePropertyOffer, contributionQuote, corporationsRunBy, runsCorporation, sharesHeld, isInsolvent, isMerged, isClosed, percent, count, perShare, stakePrice };
 })(window);

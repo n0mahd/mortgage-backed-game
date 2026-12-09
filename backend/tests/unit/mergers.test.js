@@ -205,7 +205,7 @@ describe('the vote', () => {
         const id = state.mergerProposals[0].id;
         state = applyAction(state, 'sam', { type: 'withdraw_merger', payload: { mergerId: id } }).state;
         expect(state.mergerProposals[0].status).toBe('withdrawn');
-        expect(() => applyAction(state, 'priya', { type: 'vote_merger', payload: { mergerId: id, approve: true } })).toThrow(/not found/);
+        expect(() => applyAction(state, 'priya', { type: 'vote_merger', payload: { mergerId: id, approve: true } })).toThrow(/has closed/);
     });
 
     test('expires when the proposer\'s turn comes round', () => {

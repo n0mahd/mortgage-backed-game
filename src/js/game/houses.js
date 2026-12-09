@@ -92,9 +92,9 @@ function openHouseModal(corpId = null) {
         const button = document.getElementById('confirm-house-purchase-btn');
         button.textContent = totalCost > 0 ? `Build for ${formatMoney(totalCost)} · ${formatMoney(left)} left` : 'Build';
         button.disabled = totalCost <= 0 || left < 0;
-        const payer = corp ? `the ${corp.ticker} treasury` : 'you';
+        const payer = corp ? corp.ticker : 'you';
         document.getElementById('houseModalTotal').textContent = left < 0
-            ? `${corp ? `The ${corp.ticker} treasury has` : 'You have'} ${formatMoney(cash)}, ${formatMoney(-left)} short.`
+            ? `${corp ? `${corp.ticker} has` : 'You have'} ${formatMoney(cash)}, ${formatMoney(-left)} short.`
             : (corp ? `Paid from ${payer}.` : '');
     }
 
@@ -125,7 +125,7 @@ async function confirmHousePurchase() {
         return;
     }
     await submitGameAction('buy_houses', houseBuildForCorpId ? { selections, corpId: houseBuildForCorpId } : { selections }, {
-        errorText: 'Failed to purchase houses',
+        errorText: "Couldn't build. Nothing changed.",
         onSaved: () => {
             pendingHouseSelections = {};
             houseModalRender = null;

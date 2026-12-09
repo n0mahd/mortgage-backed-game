@@ -60,6 +60,7 @@
         'merger-vote': button => global.Mergers.vote(button.dataset.mergerId, button.dataset.approve === 'true'),
         'merger-withdraw': button => global.Mergers.withdraw(button.dataset.mergerId),
         'open-rule-proposals': () => global.RuleProposals.open(),
+        'swap-trade-cash': () => global.swapTradeCash(),
         'rule-start': () => global.RuleProposals.start(),
         'rule-adjust': button => global.RuleProposals.adjust(Number(button.dataset.delta)),
         'rule-review': () => global.RuleProposals.review(),
@@ -69,6 +70,7 @@
         'rule-vote': button => global.RuleProposals.vote(button.dataset.approve === 'true', button.dataset.proposalId),
         'rule-withdraw': () => global.RuleProposals.withdraw(),
         'log-filter': button => global.setLogEventFilter(button.dataset.logFilter),
+        'log-clear': () => global.clearLogFilters(),
         'respond-property-offer': button => global.CorporationDesk.respondPropertyOffer(button.dataset.offerId, button.dataset.response),
     };
 

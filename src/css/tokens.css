@@ -1,6 +1,7 @@
 /*
- * Mortgage Backed Monopoly — design tokens ("Term Sheet").
- * Load this before style.css on every page.
+ * Mortgage Backed Monopoly — design tokens ("Light Banknote Tabletop").
+ * Load this before style.css on every page. Light only: there is no dark theme,
+ * and `color-scheme: only light` keeps browsers from auto-darkening the paper.
  * Rules and component guidance: documents/design-system.md
  */
 
@@ -14,15 +15,18 @@
 }
 
 :root {
-    /* Paper and ink */
-    --paper: #ECF1EC;           /* page background: cool banknote paper */
-    --paper-deep: #DFE7E0;      /* pressed rows, track backgrounds */
-    --note: #FAFCF9;            /* grouped surfaces, sheets */
-    --ink: #12261C;             /* primary text */
-    --ink-2: #3F5247;           /* secondary text */
-    --ink-3: #596A5F;           /* tertiary text, placeholders (AA on paper, note, washes) */
-    --rule: #D3DDD5;            /* hairlines between rows */
-    --rule-strong: #B9C7BD;     /* input borders */
+    color-scheme: only light;
+
+    /* Tabletop felt, ivory paper and ink */
+    --paper: #E7EFEA;           /* page background: cool mint banknote felt */
+    --paper-deep: #DCE7E0;      /* pressed rows, track backgrounds */
+    --note: #FCF9F2;            /* grouped surfaces, sheets: warm ivory paper */
+    --deed: #FFFFFF;            /* title deeds and cards that sit on the paper */
+    --ink: #14241C;             /* primary text */
+    --ink-2: #3D5045;           /* secondary text */
+    --ink-3: #56675C;           /* tertiary text, placeholders (AA on felt, paper, washes) */
+    --rule: #D5DED5;            /* hairlines between rows */
+    --rule-strong: #B6C5BA;     /* input borders */
 
     /* Money greens (brand book) */
     --forest: #1B4332;          /* chrome: top bar, tab bar, ticket */
@@ -34,12 +38,15 @@
     --mint-wash: #DCEFE2;       /* tinted button and selected-row fill; faded with color-mix for text on forest */
     --on-dark: #FFFFFF;         /* text on forest, emerald, danger and color fills */
 
-    /* Bond gold: premium moments only */
-    --gold: #86600A;            /* gold text/icons on light (AA on --gold-wash) */
-    --gold-bright: #D4A017;     /* gold fills and rules */
-    --gold-wash: #F6EDD3;
-    --gold-ink: #6B4D07;        /* text on --gold-wash surfaces */
-    --gold-press: #BF9014;      /* pressed --gold-bright buttons */
+    /* Antique brass: turn and status accents, primary buttons on forest plates */
+    --gold: #7E5A12;            /* brass text/icons on light (AA on --gold-wash) */
+    --gold-bright: #C89B3C;     /* brass fills and rules */
+    --brass: #B8892D;           /* brass hairlines and engraved frames */
+    --gold-wash: #F5ECD6;
+    --gold-ink: #654A0E;        /* text on --gold-wash surfaces */
+    --gold-press: #B8892D;      /* pressed --gold-bright buttons */
+    --tint-press: #C9E5D2;      /* pressed tinted (secondary) buttons */
+    --gold-tint-press: #EEDFB4; /* pressed gold-tinted (warning) buttons */
 
     /* Danger: bankruptcy and money owed only */
     --danger: #B42318;
@@ -50,9 +57,29 @@
     --info: #1F5F8B;
     --info-wash: #E3EEF6;
 
+    /* Monopoly street colours (board.js PROP_COLORS draws the board from the same values) */
+    --street-brown: #8B4513;
+    --street-light-blue: #87CEEB;
+    --street-pink: #E91E8C;
+    --street-orange: #F97C2A;
+    --street-red: #E74C3C;
+    --street-yellow: #F1C40F;
+    --street-green: #27AE60;
+    --street-dark-blue: #2C3E9E;
+    --street-railroad: #444444;
+    --street-utility: #888888;
+
+    /* Fixed fills for a few special surfaces */
+    --on-dark-danger: #FFB4A8;  /* money below zero on a forest plate */
+    --die: #FBFBF6;             /* die faces */
+    --paused-plate: #3E3E31;    /* the turn ticket while the game is paused */
+    --paused-plate-deep: #2A2A21;
+    --safari-blue: #007AFF;     /* iOS share icon in Add to Home Screen steps */
+
     /* Type */
     --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     --font-money: 'Besley', 'Rockwell', 'Roboto Slab', Georgia, serif;
+    --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Roboto Mono', Menlo, Consolas, monospace;
 
     /* Scale follows iOS text styles so it reads native on phones */
     --text-caption: 0.8125rem;  /* 13 */

@@ -175,7 +175,7 @@ function startLedgerTurn(state, player) {
 function transferProperties(state, from, to, ids) {
     ids.forEach(id => {
         const prop = state.properties.find(p => p.id === id);
-        if (!prop || prop.ownerId !== from.userId) throw new GameRuleError(400, 'Can only transfer owned property');
+        if (!prop || prop.ownerId !== from.userId) throw new GameRuleError(400, 'You can only trade property you own.');
         prop.ownerId = to.userId;
         prop.ownerName = to.name;
     });
@@ -184,7 +184,7 @@ function transferProperties(state, from, to, ids) {
 function validatePropertyTransferList(state, from, ids) {
     ids.forEach(id => {
         const prop = state.properties.find(p => p.id === id);
-        if (!prop || prop.ownerId !== from.userId) throw new GameRuleError(400, 'Can only transfer owned property');
+        if (!prop || prop.ownerId !== from.userId) throw new GameRuleError(400, 'You can only trade property you own.');
         if (groupHasBuildings(state, prop.color)) {
             throw new GameRuleError(400, `${prop.name} is in the ${prop.color} group, which has buildings. A built group can't be traded; put the whole group into an IPO and sell shares instead.`);
         }

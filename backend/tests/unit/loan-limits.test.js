@@ -58,7 +58,7 @@ describe('loan limits', () => {
     test('a borrower who owns nothing cannot borrow', () => {
         const state = makeState();
         state.currentPlayerIndex = 1;
-        refusedWith(() => borrow(state, 100, 'bob'), /up to \$0\.00/);
+        refusedWith(() => borrow(state, 100, 'bob'), /up to \$0:/);
     });
 
     test('loans can total 90% of the whole portfolio, no property pledged', () => {
@@ -66,13 +66,13 @@ describe('loan limits', () => {
         const { state } = borrow(makeState(), 675);
         expect(state.players[0].cash).toBe(2175);
         expect(state.players[0].debts[0].collateral).toBeUndefined();
-        refusedWith(() => borrow(makeState(), 675.01), /up to \$675\.00: loans can total 90% of the \$750\.00 book value/);
+        refusedWith(() => borrow(makeState(), 675.01), /up to \$675: loans can total 90% of the \$750 you own/);
     });
 
     test('existing loans count against the limit', () => {
         const { state } = borrow(makeState(), 500);
         expect(state.players[0].borrowing).toEqual({ bookValue: 750, owed: 500, limit: 675, available: 175 });
-        refusedWith(() => borrow(state, 176), /up to \$175\.00.*less the \$500\.00 already owed/);
+        refusedWith(() => borrow(state, 176), /up to \$175:.*less the \$500 already owed/);
         expect(() => borrow(state, 175)).not.toThrow();
     });
 
@@ -100,7 +100,7 @@ describe('loan limits', () => {
         const { state: after } = applyAction(state, 'alice', { type: 'refinance_debt', payload: { debtIds: [debtId], amount: 675 } });
         expect(after.players[0].debts).toHaveLength(1);
         expect(after.players[0].debts[0].principal).toBe(675);
-        refusedWith(() => applyAction(state, 'alice', { type: 'refinance_debt', payload: { debtIds: [debtId], amount: 676 } }), /up to \$675\.00/);
+        refusedWith(() => applyAction(state, 'alice', { type: 'refinance_debt', payload: { debtIds: [debtId], amount: 676 } }), /up to \$675:/);
     });
 
     test('a refinance below the balance pays the difference down from cash, even over the limit', () => {
@@ -145,10 +145,10 @@ describe('loan limits', () => {
         const up = applyAction(state, 'alice', { type: 'refinance_debt', payload: { corpId, debtIds: [debtIds[0]], amount: 160 } }).state;
         expect(up.corporations[0].debts.map(debt => debt.principal).sort()).toEqual([160, 200]);
         expect(up.corporations[0].cash).toBe(360);
-        refusedWith(() => applyAction(state, 'alice', { type: 'refinance_debt', payload: { corpId, debtIds: [debtIds[0]], amount: 161 } }), /up to \$160\.00/);
+        refusedWith(() => applyAction(state, 'alice', { type: 'refinance_debt', payload: { corpId, debtIds: [debtIds[0]], amount: 161 } }), /up to \$160:/);
 
         state.currentPlayerIndex = 1;
-        refusedWith(() => applyAction(state, 'bob', { type: 'refinance_debt', payload: { corpId, debtIds, amount: 300 } }), /chairman or controlling shareholder/);
+        refusedWith(() => applyAction(state, 'bob', { type: 'refinance_debt', payload: { corpId, debtIds, amount: 300 } }), /company's chairman/);
     });
 
     test("corporate loans are limited by the corporation's properties", () => {
@@ -158,7 +158,7 @@ describe('loan limits', () => {
         });
         const corpId = state.corporations[0].id;
         const corporate = amount => applyAction(state, 'alice', { type: 'issue_debt', payload: { amount, issuerType: 'corporation', corpId } });
-        refusedWith(() => corporate(361), /up to \$360\.00.*the corporation's properties/);
+        refusedWith(() => corporate(361), /up to \$360:.*it owns/);
         expect(corporate(360).state.corporations[0].cash).toBe(360);
     });
 });

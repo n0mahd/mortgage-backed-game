@@ -85,7 +85,7 @@
             const note = !canAct() ? holdNote() : (rolledThisTurn ? 'Locked until your turn ends' : '');
             const debt = (corp.debts || []).reduce((sum, d) => sum + Number(d.principal || 0), 0);
             const debtWarning = other === 'payout' && debt > 0
-                ? `<p class="share-deal-warning">${esc(corp.ticker)} owes ${money(debt)}. In Payout its treasury stops growing, but interest is still charged to it.</p>`
+                ? `<p class="share-deal-warning">${esc(corp.ticker)} owes ${money(debt)}. In Payout its cash stops growing, but interest is still charged.</p>`
                 : '';
             switchControl = `<button type="button" class="policy-option" data-game-action="set-rent-policy" data-corp-id="${esc(corp.id)}" data-policy="${other}" aria-label="Switch to ${otherLabel}"${canSwitch ? '' : ' disabled'}>${policyOptionText(other)}</button>`;
             controls = `
@@ -113,7 +113,7 @@
     function policyOptionText(policy) {
         return policy === 'payout'
             ? 'Payout<small>Rent goes to the owners</small>'
-            : 'Reinvest<small>Rent grows the treasury</small>';
+            : 'Reinvest<small>Rent grows company cash</small>';
     }
 
     function proposeButton(corp, policy, label) {
@@ -152,21 +152,21 @@
 
     async function proposeRentPolicy(corpId, policy) {
         await global.submitGameAction('propose_rent_policy_change', { corpId, policy }, {
-            errorText: 'Failed to propose the change',
+            errorText: "Couldn't propose the change. Nothing changed.",
             onSaved: () => global.openCorporationModal(),
         });
     }
 
     async function voteRentPolicy(corpId, approve) {
         await global.submitGameAction('vote_rent_policy_change', { corpId, approve }, {
-            errorText: 'Failed to vote',
+            errorText: "Couldn't vote. Nothing changed.",
             onSaved: () => global.openCorporationModal(),
         });
     }
 
     async function setRentPolicy(corpId, policy) {
         await global.submitGameAction('set_rent_policy', { corpId, policy }, {
-            errorText: 'Failed to change the rent policy',
+            errorText: "Couldn't change the rent policy. Nothing changed.",
             onSaved: () => global.openCorporationModal(),
         });
     }
@@ -182,11 +182,11 @@
         return `
             <div class="corp-runner-tools">
                 <h4>Chairman moves</h4>
-                <div class="buy-shares-form">
+                ${cash >= 1 ? `<div class="buy-shares-form">
                     <label for="dividend-${esc(corp.id)}">Dividend <span class="field-max">(up to ${money(Math.floor(cash))})</span></label>
                     <input type="number" inputmode="decimal" id="dividend-${esc(corp.id)}" min="1" max="${Math.floor(cash)}" placeholder="$0">
-                    <button class="btn btn-primary btn-sm" data-game-action="pay-dividend" data-corp-id="${esc(corp.id)}"${ok && cash >= 1 ? '' : ' disabled'}>Pay dividend</button>
-                </div>
+                    <button class="btn btn-primary btn-sm" data-game-action="pay-dividend" data-corp-id="${esc(corp.id)}"${ok ? '' : ' disabled'}>Pay dividend</button>
+                </div>` : ''}
                 <div class="moves-grid corp-moves">
                     ${buildButton(corp)}
                     <button class="btn btn-secondary btn-sm" data-game-action="trade-as-corporation" data-corp-id="${esc(corp.id)}">Trade as ${esc(corp.ticker)}</button>
@@ -202,17 +202,20 @@
     function buildButton(corp) {
         const ok = canAct();
         const ownsGroup = global.getCompleteGroupProperties(corp.id, state()).length > 0;
-        // Only a disabled button says why.
-        const note = !ownsGroup ? 'Needs a whole colour group' : (ok ? '' : holdNote());
-        return `<button class="btn btn-secondary btn-sm" data-game-action="build-for-corporation" data-corp-id="${esc(corp.id)}"${ok && ownsGroup ? '' : ' disabled'}>Build houses${note ? `<small>${note}</small>` : ''}</button>`;
+        // Without a whole color group there is nothing to build: no button at all.
+        if (!ownsGroup) return '';
+        const note = ok ? '' : holdNote();
+        return `<button class="btn btn-secondary btn-sm" data-game-action="build-for-corporation" data-corp-id="${esc(corp.id)}"${ok ? '' : ' disabled'}>Build houses${note ? `<small>${note}</small>` : ''}</button>`;
     }
 
     // Borrowing for a corporation from its sheet, like Take a new loan in Manage Debt.
     function borrowButton(corp) {
         const ok = canAct();
         const room = Number(corp.borrowing?.available || 0);
-        const note = !ok ? holdNote() : (room > 0 ? `Up to ${money(room)}` : 'No borrowing room left');
-        return `<button class="btn btn-secondary btn-sm" data-game-action="borrow-for-corporation" data-corp-id="${esc(corp.id)}"${ok && room > 0 ? '' : ' disabled'}>Borrow for ${esc(corp.ticker)}<small>${note}</small></button>`;
+        // Nothing to borrow against: no button.
+        if (!(room > 0)) return '';
+        const note = !ok ? holdNote() : `Up to ${money(room)}`;
+        return `<button class="btn btn-secondary btn-sm" data-game-action="borrow-for-corporation" data-corp-id="${esc(corp.id)}"${ok ? '' : ' disabled'}>Borrow for ${esc(corp.ticker)}<small>${note}</small></button>`;
     }
 
     function borrowForCorporation(corpId) {
@@ -226,7 +229,7 @@
         const amount = Number(document.getElementById(`dividend-${corpId}`)?.value || 0);
         if (!corp || !(amount > 0)) return;
         await global.submitGameAction('pay_dividend', { corpId, amount }, {
-            errorText: 'Failed to pay the dividend',
+            errorText: "Couldn't pay the dividend. Nothing changed.",
             onSaved: () => {
                 global.showToast(`${corp.ticker} paid a ${money(amount)} dividend.`);
                 global.openCorporationModal();
@@ -360,7 +363,7 @@
             return global.renderTradeAssetTag(property?.name || id, `Worth ${money(value)}`, 'property', property ? global.getPropertyColorValue(property.color) : null);
         }).join('');
         const paid = offer.payWith === 'cash'
-            ? global.renderTradeAssetTag(money(summary.quote.price), 'Treasury cash', 'cash')
+            ? global.renderTradeAssetTag(money(summary.quote.price), 'Company cash', 'cash')
             : global.renderTradeAssetTag(`${global.ShareDeals.count(summary.newShares)} new share${summary.newShares === 1 ? '' : 's'}`, `Worth ${money(summary.quote.price)}`, 'shares');
         const verdict = offerVerdict(corp, offer, summary);
         // The verdict already says what it does to the viewer's net worth.
@@ -378,7 +381,7 @@
                     rows.push(`<tr><td>${you ? 'You own' : `${esc(item.name)} owns`}</td><td>${esc(item.percentBefore)} → ${esc(item.percentAfter)}${note ? `<small>${esc(note)}</small>` : ''}</td></tr>`);
                 });
         }
-        const otherWarnings = summary.warnings.filter(warning => !/over book value/.test(warning) && !/will own over half/.test(warning));
+        const otherWarnings = summary.warnings.filter(warning => !/over fair value/.test(warning) && !/will own over half/.test(warning));
         const waitingOn = offer.awaiting === 'offerer'
             ? offer.offererName
             : (corp.chairmanName || `${corp.ticker}'s chairman`);
@@ -448,7 +451,7 @@
         const summary = summarizeOffer(corp, offer, Number(price));
         const stake = summary.stakes.find(item => item.userId === me());
         const forYou = stake ? ` For you: <strong>${Math.round(stake.change) === 0 ? 'no change' : esc(global.ShareDeals.signedMoney(stake.change))}</strong>${summary.newShares > 0 ? `, owning ${esc(stake.percentAfter)}` : ''}.` : '';
-        if (offer.payWith === 'cash') return `${esc(corp.ticker)} would pay <strong>${money(price)}</strong> from its treasury.${forYou}`;
+        if (offer.payWith === 'cash') return `${esc(corp.ticker)} would pay <strong>${money(price)}</strong> from its cash.${forYou}`;
         if (!summary.newShares) return esc(summary.quote.noSharesReason || 'This price buys no shares.');
         const who = offer.offererId === me() ? 'You' : esc(offer.offererName);
         return `${who} would get <strong>${esc(global.ShareDeals.count(summary.newShares))} new share${summary.newShares === 1 ? '' : 's'}</strong>.${forYou}`;
@@ -488,7 +491,7 @@
             if (!(payload.price > 0)) return;
         }
         await global.submitGameAction('respond_property_offer', payload, {
-            errorText: 'Failed to answer the offer',
+            errorText: "Couldn't answer the offer. Nothing changed.",
             onSaved: () => {
                 if (counterOfferId === offerId) counterOfferId = null;
                 delete counterDrafts[offerId];
@@ -568,7 +571,7 @@
         preview.innerHTML = `<h4>Your offer</h4>${global.renderShareDealSummary(summary)}`;
         const cashShort = payWith === 'cash' && summary.quote.price > Number(corp.cash || 0);
         button.disabled = (payWith === 'shares' && summary.newShares === 0) || cashShort;
-        if (cashShort) preview.innerHTML += `<p class="share-deal-warning">${esc(corp.ticker)}'s treasury has only ${money(corp.cash)}.</p>`;
+        if (cashShort) preview.innerHTML += `<p class="share-deal-warning">${esc(corp.ticker)} has only ${money(corp.cash)}.</p>`;
     }
 
     // Called on every game update: the open offer sheet recalculates (company
@@ -588,7 +591,7 @@
         const payload = { corpId: corp.id, assetIds, payWith };
         if (basis === 'set') payload.price = price;
         await global.submitGameAction('offer_property_to_corporation', payload, {
-            errorText: 'Failed to send the offer',
+            errorText: "Couldn't send the offer. Nothing changed.",
             onSaved: () => {
                 global.closeModal('propertyOfferModal');
                 global.showToast(`Offer sent to ${corp.chairmanName || corp.ticker}.`);

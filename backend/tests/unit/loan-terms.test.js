@@ -138,7 +138,7 @@ describe('loan terms', () => {
         state = act(state, 'set_debt_autopay', { debtId, autopay: true });
         expect(alice(state).debts[0].autopay).toBe('pay_down');
         refusedWith(() => act(state, 'set_debt_autopay', { debtId, autopay: 'sometimes' }), /pay_down/);
-        refusedWith(() => act(state, 'set_debt_autopay', { debtId, autopay: 'off' }, 'bob'), /Debt not found/);
+        refusedWith(() => act(state, 'set_debt_autopay', { debtId, autopay: 'off' }, 'bob'), /That\ loan\ isn't\ open\ any\ more\./);
     });
 
     test('a missed installment makes the next ones bigger so the loan still ends on time', () => {
@@ -222,7 +222,7 @@ describe('loan terms', () => {
         state = act(state, 'pay_debt', { corpId: 'corp-1', debtId, amount: 1000 });
         expect(corp(state).debts).toHaveLength(0);
         expect(corp(state).cash).toBeCloseTo(700 - 200 * 1.04, 2);
-        refusedWith(() => act(state, 'set_debt_autopay', { corpId: 'corp-1', debtId, autopay: 'pay_down' }, 'bob'), /chairman or controlling/);
+        refusedWith(() => act(state, 'set_debt_autopay', { corpId: 'corp-1', debtId, autopay: 'pay_down' }, 'bob'), /company's chairman/);
     });
 
     test('loans from before terms get a 10-turn term, paid down', () => {

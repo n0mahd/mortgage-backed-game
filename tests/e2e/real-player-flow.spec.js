@@ -351,7 +351,7 @@ async function issueDebt(page, amount, rate) {
     // A 10-turn term, paid down, is picked by default, at the host's rate.
     await expect(page.locator('#loanTerm')).toHaveValue('10');
     await expect(page.locator('#loanAutopay')).toHaveValue('pay_down');
-    await expect(page.locator('#loanRatesHint')).toContainText(`${rate}% interest per turn`);
+    await expect(page.locator('#loanRatesHint')).toContainText(`${rate}% / turn`);
     await expect(page.locator('#loanTermQuote')).toContainText(/a turn for 10 turns, .* in total/);
     await clickAndWaitForGameVersion(page, page.locator('#process-debt-btn'));
     await expect(page.locator('#debtModal')).toBeHidden({ timeout: 10000 });

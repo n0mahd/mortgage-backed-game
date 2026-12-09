@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#1B4332">
+    <meta name="color-scheme" content="only light">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Mortgage Backed">
@@ -14,8 +15,8 @@
     <link rel="manifest" href="/manifest.webmanifest">
     <title>Mortgage Backed Monopoly — Play Monopoly like Wall Street</title>
     <link rel="preload" href="src/assets/fonts/besley-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="src/css/tokens.css?v=14">
-    <link rel="stylesheet" href="src/css/style.css?v=60">
+    <link rel="stylesheet" href="src/css/tokens.css?v=15">
+    <link rel="stylesheet" href="src/css/style.css?v=61">
 </head>
 <body class="landing-page">
 
@@ -27,8 +28,7 @@
 
             <div id="resume" class="resume-card">
                 <p id="signed-out-notice" class="signed-out-notice" hidden>
-                    This browser isn't signed in to that game. Enter the code from
-                    <strong>Play on another device</strong> below, or <a href="auth.html">sign in</a>.
+                    Not signed in here. Enter your device code below, or <a href="auth.html">sign in</a>.
                 </p>
                 <p id="seat-link-status" class="hint" role="status" hidden></p>
                 <label class="resume-label" for="resume-code">Have a room code?</label>
@@ -82,15 +82,15 @@
             <h2>Every instrument from 2008</h2>
 
             <div class="deed-cards">
-                <article class="deed-card" style="--deed-color:#2D6A4F">
+                <article class="deed-card deed-card-equity">
                     <header><span>Equity</span><h3>IPO your properties</h3></header>
                     <dl>
-                        <div><dt>Bundle streets into a company</dt><dd>Yes</dd></div>
-                        <div><dt>Set your own share price</dt><dd>Any</dd></div>
-                        <div><dt>Shares per company</dt><dd>1–12,000</dd></div>
+                        <div><dt>IPO any street you own</dt><dd>Yes</dd></div>
+                        <div><dt>Shares per company</dt><dd>12,000</dd></div>
+                        <div><dt>Share price</dt><dd>What it owns</dd></div>
                     </dl>
                 </article>
-                <article class="deed-card" style="--deed-color:#2C3E9E">
+                <article class="deed-card deed-card-credit">
                     <header><span>Credit</span><h3>Borrow against everything</h3></header>
                     <dl>
                         <div><dt>Interest per turn</dt><dd>Host's call</dd></div>
@@ -99,7 +99,7 @@
                     </dl>
                     <p class="deed-footnote">As God and Lehman intended.</p>
                 </article>
-                <article class="deed-card" style="--deed-color:#E74C3C">
+                <article class="deed-card deed-card-live">
                     <header><span>Live</span><h3>Play friends in real time</h3></header>
                     <dl>
                         <div><dt>Players per room</dt><dd>2–8</dd></div>
@@ -113,7 +113,7 @@
         <section class="landing-section" id="how-it-works">
             <h2>How to start</h2>
             <ol class="steps">
-                <li><strong>Create an account.</strong> A username and password, or just your email.</li>
+                <li><strong>Create a game.</strong> A username and password, or just your email.</li>
                 <li><strong>Name your room.</strong> Pick a player limit and your in-game name.</li>
                 <li><strong>Share the code.</strong> Friends join from any phone, no account needed.</li>
                 <li><strong>Watch it collapse.</strong> Or don't. Either way it beats 2008.</li>

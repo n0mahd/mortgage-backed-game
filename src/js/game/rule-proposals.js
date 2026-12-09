@@ -1,6 +1,6 @@
-// Market > Rule proposals: the house rules (Pass GO, the loan rate), the open
-// vote with each player's answer, proposing a change, and past changes. Also
-// the "Vote" pill and the Market tab dot when a vote is waiting for you.
+// The Rules drawer (the Rules pill in the app bar, #rulesModal): the house rules
+// (Pass GO, the loan rate), the open vote with each player's answer, proposing a
+// change, and past changes. Also the pill's badge when a vote is waiting for you.
 //
 // The rules live in backend/domain/gameRulesInternal/ruleChanges.js; this file
 // only shows the state and sends propose/vote/withdraw actions. The limits it
@@ -225,18 +225,15 @@
         } else if (draft) {
             body += renderForm(gameState);
         } else if (canPropose(gameState)) {
-            body += `<button type="button" class="btn btn-success rule-propose-btn" data-game-action="rule-start">Propose a change</button>
-                     <p class="rule-note rule-centered">No open proposals. You can propose at any time.</p>`;
-        } else {
-            body += '<p class="rule-note rule-centered">No open proposals.</p>';
+            body += '<button type="button" class="btn btn-success rule-propose-btn" data-game-action="rule-start">Propose a change</button>';
         }
         body += renderHistory(gameState);
         setPaneHtml(pane, body);
 
-        const count = document.getElementById('marketRulesCount');
-        if (count) {
-            count.textContent = needsMyVote() ? '1' : '';
-            count.hidden = !needsMyVote();
+        const pill = document.getElementById('rules-btn');
+        if (pill) {
+            const rate = ruleValue(gameState, 'loanRate');
+            pill.querySelector('.rules-pill-rate').textContent = `${rate}%`;
         }
         updateVoteBadge();
     }
@@ -253,33 +250,26 @@
         }
     }
 
-    // A 📜 badge on the Market tab while a vote waits for you, unless you're already
-    // looking at Rule proposals (whose sub-tab carries the count).
+    // A dot on the Rules pill while a vote waits for you, unless the drawer is open.
     function updateVoteBadge() {
-        const marketTab = document.querySelector('.nav-tab[data-section="market"]');
-        if (!marketTab) return;
-        const onRulesPane = marketTab.classList.contains('active')
-            && !document.getElementById('marketPane-rules')?.hidden;
-        const show = needsMyVote() && !onRulesPane;
-        let badge = marketTab.querySelector('.tab-badge');
-        if (show && !badge) {
-            badge = document.createElement('span');
-            badge.className = 'tab-badge';
-            badge.textContent = '📜';
-            badge.setAttribute('aria-hidden', 'true');
-            marketTab.appendChild(badge);
+        const pill = document.getElementById('rules-btn');
+        if (!pill) return;
+        const drawerOpen = document.getElementById('rulesModal')?.classList.contains('active');
+        const show = needsMyVote() && !drawerOpen;
+        const wasShown = pill.classList.contains('has-vote');
+        pill.classList.toggle('has-vote', show);
+        if (show && !wasShown) {
             const proposal = openProposal();
-            global.announceTabAlert?.(`${proposal.proposedByName} proposes a rule change. Vote in Market.`);
-        } else if (!show && badge) {
-            badge.remove();
+            global.announceTabAlert?.(`${proposal.proposedByName} proposes a rule change. Vote in Rules.`);
         }
-        marketTab.setAttribute('aria-label', show ? 'Market, a rule vote is waiting' : 'Market');
+        pill.setAttribute('aria-label', show ? 'House rules, a vote is waiting for you' : 'House rules');
     }
 
     function open() {
         global.closeModal?.('corporationModal');
-        global.openMarketPane('rules');
         render();
+        global.openModal?.('rulesModal');
+        updateVoteBadge();
     }
 
     // A fresh form starts one step up from today's value, or one step down at the top of the range.
@@ -339,7 +329,7 @@
         if (!draft) return;
         const { rule, value } = draft;
         const result = await global.submitGameAction('propose_rule_change', { rule, value }, {
-            errorText: 'Could not send the proposal',
+            errorText: "Couldn't send the proposal. Nothing changed.",
             showError: message => global.showMarketStatus(message, 'error'),
         });
         if (result) {
@@ -351,7 +341,7 @@
 
     async function vote(approve, proposalId) {
         const result = await global.submitGameAction('vote_rule_change', { approve, proposalId }, {
-            errorText: 'Could not record your vote',
+            errorText: "Couldn't record your vote. Nothing changed.",
             showError: message => global.showMarketStatus(message, 'error'),
         });
         if (result) global.showMarketStatus(approve ? 'You voted yes.' : 'You voted no. The proposal is closed.', 'info');
@@ -360,7 +350,7 @@
 
     async function withdraw() {
         const result = await global.submitGameAction('withdraw_rule_change', {}, {
-            errorText: 'Could not withdraw the proposal',
+            errorText: "Couldn't withdraw the proposal. Nothing changed.",
             showError: message => global.showMarketStatus(message, 'error'),
         });
         if (result) global.showMarketStatus('Proposal withdrawn.', 'info');

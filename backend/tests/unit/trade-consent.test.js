@@ -154,7 +154,7 @@ describe('trade consent rules', () => {
         const bankruptProposer = makeState();
         bankruptProposer.players.find(p => p.userId === 'alice').bankrupt = true;
 
-        expect(() => proposeCashForProperty(bankruptProposer)).toThrow('Bankrupt player cannot act');
+        expect(() => proposeCashForProperty(bankruptProposer)).toThrow("You're out of the game.");
 
         const proposed = proposeCashForProperty(makeState());
         const offerId = proposed.state.marketOffers[0].id;
@@ -163,7 +163,7 @@ describe('trade consent rules', () => {
         expect(() => applyAction(proposed.state, 'bob', {
             type: 'accept_trade',
             payload: { offerId },
-        })).toThrow('Bankrupt player cannot act');
+        })).toThrow("You're out of the game.");
     });
 
     test('stale property ownership rejects the offer at accept time', () => {
@@ -174,7 +174,7 @@ describe('trade consent rules', () => {
         expect(() => applyAction(proposed.state, 'bob', {
             type: 'accept_trade',
             payload: { offerId },
-        })).toThrow('Can only transfer owned property');
+        })).toThrow('You can only trade property you own.');
     });
 
     test('recipient can decline without transferring assets', () => {
@@ -199,7 +199,7 @@ describe('trade consent rules', () => {
         expect(() => applyAction(proposed.state, 'bob', {
             type: 'host_cancel_trade_offer',
             payload: { offerId },
-        }, { hostId: 'alice' })).toThrow('Not the host');
+        }, { hostId: 'alice' })).toThrow('Only the host can do that.');
 
         const canceled = applyAction(proposed.state, 'alice', {
             type: 'host_cancel_trade_offer',
@@ -295,7 +295,7 @@ describe('trading LLC shares', () => {
             player1Id: 'alice',
             player2Id: 'bob',
             player2Shares: [{ corpId: corp.id, shares: 1 }],
-        })).toThrow(/does not hold/);
+        })).toThrow(/doesn't have/);
 
         state.corporations[0].insolvent = true;
         state.corporations[0].status = 'insolvent';
@@ -303,7 +303,7 @@ describe('trading LLC shares', () => {
             player1Id: 'alice',
             player2Id: 'bob',
             player1Shares: [{ corpId: corp.id, shares: 1 }],
-        })).toThrow(/insolvent/);
+        })).toThrow(/went bust/);
     });
 
     test('an offer is rejected at accept time if the seller no longer holds the shares', () => {
@@ -319,7 +319,7 @@ describe('trading LLC shares', () => {
         expect(() => applyAction(proposed.state, 'bob', {
             type: 'accept_trade',
             payload: { offerId: proposed.state.marketOffers[0].id },
-        })).toThrow(/does not hold/);
+        })).toThrow(/doesn't have/);
     });
 });
 
@@ -394,7 +394,7 @@ describe('trading a property into an LLC for shares', () => {
         expect(() => propose(state, 'bob', {
             player2AssetIds: ['prop-1'],
             player2PropertiesToCorpId: corp.id,
-        })).toThrow(/insolvent/);
+        })).toThrow(/went bust/);
     });
 
     test('the offer fails at accept time if the receiver no longer runs the LLC', () => {
@@ -490,7 +490,7 @@ describe('trade counteroffers', () => {
         expect(countered.state.players.find(p => p.userId === 'bob').cash).toBe(1500);
 
         // The original can no longer be accepted; the counter can.
-        expect(() => applyAction(countered.state, 'bob', { type: 'accept_trade', payload: { offerId: originalId } })).toThrow('Pending trade offer not found');
+        expect(() => applyAction(countered.state, 'bob', { type: 'accept_trade', payload: { offerId: originalId } })).toThrow('That offer has closed.');
         const accepted = applyAction(countered.state, 'alice', { type: 'accept_trade', payload: { offerId: reply.id } });
         expect(accepted.state.properties.find(prop => prop.id === 'prop-1').ownerId).toBe('alice');
         expect(accepted.state.players.find(p => p.userId === 'alice').cash).toBe(1350);
@@ -515,7 +515,7 @@ describe('trade counteroffers', () => {
         const proposed = proposeCashForProperty(makeState());
         const offerId = proposed.state.marketOffers[0].id;
         const declined = applyAction(proposed.state, 'bob', { type: 'cancel_trade', payload: { offerId } });
-        expect(() => counter(declined.state, 'bob', offerId)).toThrow('Pending trade offer not found');
+        expect(() => counter(declined.state, 'bob', offerId)).toThrow('That offer has closed.');
 
         proposed.state.marketOffers[0].expiresAt = '2000-01-01T00:00:00.000Z';
         expect(() => counter(proposed.state, 'bob', offerId)).toThrow('That trade offer has expired');

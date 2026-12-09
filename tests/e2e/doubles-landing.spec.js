@@ -58,7 +58,7 @@ test('after doubles onto an unowned property the dock offers Auction, Buy and Ro
     await expect(page.locator('.turn-ticket .ticket-title')).toContainText('Doubles!');
     await expect(page.locator('.square-card')).toContainText('Oriental Ave');
     await expect(page.locator('.square-card')).toContainText('for sale');
-    await expect(dock.locator('[data-game-action="buy-property"]')).toHaveText('Buy $100');
+    await expect(dock.locator('[data-game-action="buy-property"]')).toHaveText('Buy Oriental Ave · $100');
     await expect(dock.locator('[data-game-action="start-auction"]')).toHaveText('Auction');
     await expect(dock.locator('[data-game-action="roll-dice"]')).toHaveText('Roll Again');
     await expect(dock.locator('[data-game-action="end-turn"]')).toHaveCount(0);

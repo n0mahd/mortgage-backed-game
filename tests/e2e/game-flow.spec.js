@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { BASE, BASE_API, loginPage, playerState } = require('./helpers');
+const { BASE, BASE_API, loginPage, playerState, confirmInApp } = require('./helpers');
 
 /**
  * Helper to start a game with 2 players and navigate to game.html.
@@ -188,8 +188,8 @@ test.describe('Game flow — multiplayer real-time', () => {
         await page.goto(`${BASE}/game.html?room=${setup.room.id}`);
         await page.waitForLoadState('domcontentloaded');
 
-        page.once('dialog', dialog => dialog.accept());
-        await page.getByRole('button', { name: /End Game/i }).click();
+        await page.locator('[data-game-action="host-end"]').click();
+        await confirmInApp(page);
         const modalContent = page.locator('#winnerModal .modal-content');
         await expect(modalContent).toBeVisible({ timeout: 5000 });
 
@@ -297,8 +297,10 @@ test.describe('Game flow — tunnel outage', () => {
 
         await rollButton.click();
 
-        await expect.poll(() => dialogs.length, { timeout: 40000 }).toBe(1);
-        expect(dialogs[0]).toMatch(/Couldn't reach the game server/);
-        expect(dialogs[0]).not.toContain('<');
+        // A toast, not a browser popup, and never the HTML error page.
+        const toast = page.locator('.toast-error', { hasText: "Couldn't reach the game" });
+        await expect(toast).toBeVisible({ timeout: 40000 });
+        await expect(toast).not.toContainText('<');
+        expect(dialogs).toEqual([]);
     });
 });

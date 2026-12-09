@@ -142,18 +142,18 @@ describe('property auction rules', () => {
         const started = startAuction();
 
         expect(() => applyAction(started.state, 'alice', { type: 'end_turn', payload: {} }))
-            .toThrow('Resolve auction before other actions');
+            .toThrow('Finish the auction first.');
         expect(() => applyAction(started.state, 'alice', {
             type: 'manual_payment',
             payload: { fromPlayerId: 'alice', toPlayerId: 'bob', amount: 10 },
-        })).toThrow('Resolve auction before other actions');
+        })).toThrow('Finish the auction first.');
     });
 
     test('host can cancel an open auction and non-host cannot', () => {
         const started = startAuction();
 
         expect(() => applyAction(started.state, 'bob', { type: 'host_cancel_auction', payload: {} }, { hostId: 'alice' }))
-            .toThrow('Not the host');
+            .toThrow('Only the host can do that.');
 
         const canceled = applyAction(started.state, 'alice', { type: 'host_cancel_auction', payload: {} }, { hostId: 'alice' });
 
@@ -174,7 +174,7 @@ describe('property auction rules', () => {
         });
 
         expect(() => applyAction(bid.state, 'bob', { type: 'pass_auction', payload: {} }))
-            .toThrow('Current high bidder cannot pass');
+            .toThrow("You have the high bid, so you can't pass.");
         expect(() => applyAction(bid.state, 'carol', {
             type: 'place_bid',
             payload: { amount: 75 },
@@ -182,7 +182,7 @@ describe('property auction rules', () => {
         expect(() => applyAction(bid.state, 'carol', {
             type: 'place_bid',
             payload: { amount: 2000 },
-        })).toThrow('Insufficient funds');
+        })).toThrow('Not enough cash');
     });
 
     test('a bid settles the auction at once when every other player already passed', () => {

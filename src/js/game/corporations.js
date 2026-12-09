@@ -40,7 +40,8 @@ async function createIPO() {
     const ticker = document.getElementById('ipoTicker').value.toUpperCase();
 
     if (!ticker) {
-        alert('Please enter a ticker symbol');
+        showSheetError('ipoModal', 'Pick a ticker, like PROP.');
+        document.getElementById('ipoTicker').focus();
         return;
     }
 
@@ -48,7 +49,7 @@ async function createIPO() {
         .map(cb => currentPlayerData.properties.find(p => p.id === cb.value));
 
     if (selectedAssets.length === 0) {
-        alert('Please select at least one asset');
+        showSheetError('ipoModal', 'Tick at least one property.');
         return;
     }
 
@@ -56,7 +57,7 @@ async function createIPO() {
         ticker,
         assetIds: selectedAssets.map(asset => asset.id),
     }, {
-        errorText: 'Failed to create IPO',
+        errorText: "Couldn't start the company. Nothing changed.",
         onSaved: () => closeModal('ipoModal'),
     });
 }
@@ -64,7 +65,7 @@ async function createIPO() {
 // A corporation's properties in board order, one block per colour group,
 // each saying how much of the set the corporation holds.
 function renderCorporationAssetGroups(assets) {
-    if (!assets.length) return '<p class="empty-state">No assets</p>';
+    if (!assets.length) return '<p class="empty-state">No properties</p>';
     const allProperties = currentGame.game_state.properties || [];
     const groups = new Map();
     [...assets]
@@ -220,25 +221,62 @@ function mergedIntoLabel(corp) {
 
 function corporationRoleLine(corp) {
     if (ShareDeals.isMerged(corp)) return `Merged into ${mergedIntoLabel(corp)}`;
-    if (ShareDeals.isInsolvent(corp)) return 'Closed after insolvency';
+    if (ShareDeals.isInsolvent(corp)) return 'Went bust';
     const mine = ShareDeals.sharesHeld(corp, currentUser.id);
-    const stake = mine > 0 ? `you own ${ShareDeals.percent(mine, corp.totalShares)}` : "you don't own shares";
-    if (ShareDeals.runsCorporation(corp, currentUser.id)) return `You're the chairman, ${stake}`;
-    return `Chairman ${corp.chairmanName || corp.founderName || 'unassigned'}, ${stake}`;
+    const stake = mine > 0 ? ` · you own ${ShareDeals.percent(mine, corp.totalShares)}` : '';
+    if (ShareDeals.runsCorporation(corp, currentUser.id)) return `You run it${stake}`;
+    return `Run by ${corp.chairmanName || corp.founderName || 'no one'}${stake}`;
+}
+
+// Each company's 1% price as this tab has seen it, one point per change, for the
+// sparkline. Kept in sessionStorage per game so a reload keeps the line.
+const CORP_PRICE_POINTS = 24;
+let corpPriceHistoryCache = null;
+
+function corpPriceHistory(corp, shareValue) {
+    const key = `corp-prices:${currentGame?.id || ''}`;
+    if (!corpPriceHistoryCache || corpPriceHistoryCache.key !== key) {
+        let stored = {};
+        try { stored = JSON.parse(sessionStorage.getItem(key) || '{}') || {}; } catch { stored = {}; }
+        corpPriceHistoryCache = { key, data: stored };
+    }
+    const points = corpPriceHistoryCache.data[corp.id] || [];
+    const value = Math.round(Number(shareValue || 0) * Number(corp.totalShares || 0)) / 100;
+    if (points[points.length - 1] !== value) {
+        points.push(value);
+        corpPriceHistoryCache.data[corp.id] = points.slice(-CORP_PRICE_POINTS);
+        try { sessionStorage.setItem(key, JSON.stringify(corpPriceHistoryCache.data)); } catch { /* private mode */ }
+    }
+    return corpPriceHistoryCache.data[corp.id];
+}
+
+// A small line of the price so far; flat until it changes.
+function renderSparkline(points) {
+    const values = points.length > 1 ? points : [points[0] || 0, points[0] || 0];
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min || 1;
+    const coords = values.map((value, i) => {
+        const x = (i / (values.length - 1)) * 80;
+        const y = max === min ? 12 : 22 - ((value - min) / span) * 20;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const trend = values[values.length - 1] > values[0] ? 'is-up' : (values[values.length - 1] < values[0] ? 'is-down' : 'is-flat');
+    return `<svg class="sparkline ${trend}" viewBox="0 0 80 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="${coords}"/></svg>`;
 }
 
 function corporationStatusBadge(corp) {
     if (ShareDeals.isMerged(corp)) return `<span class="badge">Merged into ${escapeHtml(mergedIntoLabel(corp))}</span>`;
-    if (ShareDeals.isInsolvent(corp)) return '<span class="badge badge-danger">Insolvent</span>';
+    if (ShareDeals.isInsolvent(corp)) return '<span class="badge badge-danger">Bust</span>';
     return corp.rentPolicy === 'payout'
         ? '<span class="badge badge-gold">Payout</span>'
         : '<span class="badge">Reinvest</span>';
 }
 
 function renderCorporationSummaries(corporations) {
-    const header = '<div class="modal-header">Corporations</div>';
+    const header = '<div class="modal-header">Companies</div>';
     if (!corporations.length) {
-        return `${header}<p class="empty-state">No corporations yet. Create an IPO to start one.</p>`;
+        return `${header}<p class="empty-state">No companies yet.</p>`;
     }
     // Closed companies go last.
     const ordered = [...corporations].sort((a, b) => ShareDeals.isClosed(a) - ShareDeals.isClosed(b));
@@ -249,7 +287,7 @@ function renderCorporationSummaries(corporations) {
         const facts = ShareDeals.isMerged(corp)
             ? `<span>Its properties, cash and loans moved to ${escapeHtml(mergedIntoLabel(corp))}</span>`
             : ShareDeals.isInsolvent(corp)
-            ? '<span>Properties returned to the Bank</span>'
+            ? '<span>Its properties went back to the Bank</span>'
             : `<span>Worth <b>${formatMoney(getCorporationNetAssetValue(corp))}</b></span>
                <span>Cash <b>${formatMoney(Number(corp.cash || 0))}</b></span>
                ${debt > 0 ? `<span class="is-owed">Owes <b>${formatMoney(debt)}</b></span>` : ''}
@@ -259,7 +297,7 @@ function renderCorporationSummaries(corporations) {
                 <span class="corp-summary-head">
                     <span class="corp-ticker">${escapeHtml(corp.ticker)}</span>
                     ${corporationStatusBadge(corp)}
-                    ${ShareDeals.isMerged(corp) ? '' : `<span class="corp-summary-price">${ShareDeals.perShare(getCorporationShareValue(corp))}<small>a share</small></span>`}
+                    ${ShareDeals.isClosed(corp) ? '' : `<span class="corp-summary-price"><small>1% =</small> ${ShareDeals.stakePrice(corp, getCorporationShareValue(corp))}${renderSparkline(corpPriceHistory(corp, getCorporationShareValue(corp)))}</span>`}
                 </span>
                 ${ShareDeals.isMerged(corp) ? '' : `<span class="corp-summary-role">${escapeHtml(corporationRoleLine(corp))}</span>${renderOwnersBar(corp)}`}
                 <span class="corp-summary-facts">${facts}</span>
@@ -270,15 +308,27 @@ function renderCorporationSummaries(corporations) {
     return `${header}<div class="corp-summary-list">${cards}</div>`;
 }
 
+// The ticker plate: what 1% of the company costs, its line so far and what it's
+// worth, then three numbers: its properties, its cash and its debt.
 function renderCorporationStats(corp) {
+    if (ShareDeals.isClosed(corp)) return '';
     const debt = getDebtTotal(corp.debts);
-    const tile = (label, value, extra = '') => `<div class="corp-stat${extra}"><span class="stat-label">${label}</span><span class="corp-stat-value">${value}</span></div>`;
+    const value = getCorporationShareValue(corp);
+    const properties = getCorporationAssetValue(corp);
+    const tile = (label, amount, extra = '') => `<div class="corp-stat${extra}"><span class="stat-label">${label}</span><span class="corp-stat-value">${amount}</span></div>`;
     return `
+        <div class="corp-ticker-plate">
+            <div class="corp-price">
+                <span class="corp-price-label">1% =</span>
+                <strong class="corp-price-value">${ShareDeals.stakePrice(corp, value)}</strong>
+                ${renderSparkline(corpPriceHistory(corp, value))}
+            </div>
+            <span class="corp-worth">Worth <b>${formatMoney(getCorporationNetAssetValue(corp))}</b></span>
+        </div>
         <div class="corp-stats">
-            ${tile('Worth', formatMoney(getCorporationNetAssetValue(corp)))}
-            ${tile('Share price', ShareDeals.perShare(getCorporationShareValue(corp)))}
+            ${tile('Properties', formatMoney(Math.round(properties)))}
             ${tile('Cash', formatMoney(Number(corp.cash || 0)))}
-            ${debt > 0 ? tile('Owes', formatMoney(debt), ' is-owed') : ''}
+            ${tile('Debt', debt > 0 ? formatMoney(debt) : '$0', debt > 0 ? ' is-owed' : '')}
         </div>
     `;
 }
@@ -357,7 +407,7 @@ function renderCorporationOverview(corp) {
         return `<p class="corp-status-warning">${escapeHtml(corp.ticker)} merged into ${escapeHtml(mergedIntoLabel(corp))}. Its properties, cash and loans moved there${paid ? `, and its owners got ${escapeHtml(paid)}` : ''}.</p>`;
     }
     if (ShareDeals.isInsolvent(corp)) {
-        return '<p class="corp-status-warning">This corporation is closed after treasury insolvency. Properties returned to the Bank; shares, debt, and governance were wiped.</p>';
+        return `<p class="corp-status-warning">${escapeHtml(corp.ticker)} went bust. Its properties went back to the Bank.</p>`;
     }
     const runsIt = ShareDeals.runsCorporation(corp, currentUser.id);
     const hasProperties = (currentPlayerData?.properties || []).length > 0 && !currentPlayerData?.bankrupt;
@@ -374,14 +424,14 @@ function renderCorporationOverview(corp) {
     const buyHtml = canAct && buyable > 0
         ? `
             <div class="buy-shares-form">
-                <label for="buyShares-${escapeHtml(corp.id)}">Buy ${escapeHtml(corp.ticker)} shares at ${ShareDeals.perShare(shareValue)} each</label>
+                <label for="buyShares-${escapeHtml(corp.id)}">Buy ${escapeHtml(corp.ticker)} shares · ${ShareDeals.perShare(shareValue)}</label>
                 <input type="number" inputmode="numeric" id="buyShares-${escapeHtml(corp.id)}" data-corp-id="${escapeHtml(corp.id)}" min="1" max="${buyable}" placeholder="Up to ${ShareDeals.count(buyable)} (${ShareDeals.percent(buyable, corp.totalShares)})">
                 <span class="corp-hint" id="buySharesTotal-${escapeHtml(corp.id)}" aria-live="polite"></span>
                 <button class="btn btn-primary" data-game-action="buy-shares" data-corp-id="${escapeHtml(corp.id)}">Buy</button>
             </div>
         `
         : (listed > 0
-            ? `<p class="corp-hint">${ShareDeals.count(listed)} shares for sale at ${ShareDeals.perShare(shareValue)} each.${currentGame.game_state.auction?.status === 'open' ? ' You can buy them once the auction closes.' : ''}</p>`
+            ? `<p class="corp-hint">${ShareDeals.count(listed)} for sale · ${ShareDeals.perShare(shareValue)}${currentGame.game_state.auction?.status === 'open' ? ' · after the auction' : ''}</p>`
             : '');
     return `
         ${CorporationDesk.renderPropertyOffers(corp)}
@@ -398,7 +448,7 @@ function renderCorporationDetail(corp) {
     const tabKeys = CORP_SHEET_TABS.filter(key => key !== 'debt' || hasDebt);
     const tab = tabKeys.includes(corpSheetTab) ? corpSheetTab : 'overview';
     const labels = {
-        overview: ShareDeals.runsCorporation(corp, currentUser.id) ? 'Run it' : 'Overview',
+        overview: ShareDeals.runsCorporation(corp, currentUser.id) ? 'Manage' : 'Overview',
         owners: 'Owners',
         assets: 'Properties',
         debt: 'Debt',
@@ -408,7 +458,7 @@ function renderCorporationDetail(corp) {
     `).join('');
     return `
         <div class="corp-detail" data-corp-id="${escapeHtml(corp.id)}" data-corp-tab="${tab}">
-            <button type="button" class="corp-back" data-game-action="corporation-list">‹ All corporations</button>
+            <button type="button" class="corp-back" data-game-action="corporation-list">‹ All companies</button>
             <div class="corp-detail-head">
                 <div>
                     <h3 class="corp-detail-title">${escapeHtml(corp.ticker)}${corp.name && corp.name !== `${corp.ticker} Corporation` ? ` <span>${escapeHtml(corp.name)}</span>` : ''}</h3>
@@ -433,14 +483,8 @@ function renderCorporationDetail(corp) {
 }
 
 function renderChairmanGovernance(corp) {
-    if (ShareDeals.isClosed(corp)) {
-        return `
-            <div class="chairman-governance">
-                <h4>Chairman</h4>
-                <p class="empty-state">${ShareDeals.isMerged(corp) ? 'Closed after the merger.' : 'Governance closed after insolvency.'}</p>
-            </div>
-        `;
-    }
+    // A closed company has no chairman to pick.
+    if (ShareDeals.isClosed(corp)) return '';
     const myShares = ShareDeals.sharesHeld(corp, currentUser.id);
     const openVotes = (corp.chairmanVotes || []).filter(vote => vote.status === 'open');
     const nameOf = player => (player.userId === currentUser.id ? 'You' : player.name);
@@ -521,7 +565,7 @@ function voteSupportSharesUi(corp, vote) {
 async function changeChairmanByMajority(corpId) {
     const candidateUserId = document.getElementById(`chairmanMajority-${corpId}`).value;
     await submitGameAction('change_chairman', { corpId, candidateUserId }, {
-        errorText: 'Failed to change chairman',
+        errorText: "Couldn't change chairman. Nothing changed.",
         onSaved: () => openCorporationModal(),
     });
 }
@@ -529,14 +573,14 @@ async function changeChairmanByMajority(corpId) {
 async function proposeChairmanVote(corpId) {
     const candidateUserId = document.getElementById(`chairmanVoteCandidate-${corpId}`).value;
     await submitGameAction('propose_chairman_vote', { corpId, candidateUserId }, {
-        errorText: 'Failed to propose chairman vote',
+        errorText: "Couldn't start the vote. Nothing changed.",
         onSaved: () => openCorporationModal(),
     });
 }
 
 async function supportChairmanVote(corpId, voteId) {
     await submitGameAction('support_chairman_vote', { corpId, voteId }, {
-        errorText: 'Failed to support chairman vote',
+        errorText: "Couldn't back the vote. Nothing changed.",
         onSaved: () => openCorporationModal(),
     });
 }
@@ -546,7 +590,7 @@ async function buyShares(corpId) {
     const corp = gameState.corporations.find(c => c.id === corpId);
     if (!corp) return;
     if (ShareDeals.isClosed(corp)) {
-        alert('This corporation is closed and cannot sell shares.');
+        showSheetError('corporationModal', `${corp.ticker} went bust, so it has no shares to sell.`);
         return;
     }
 
@@ -554,12 +598,12 @@ async function buyShares(corpId) {
     const buyableShares = getBuyableListedShares(corp);
 
     if (!numShares || numShares < 1 || numShares > buyableShares) {
-        alert(`Enter a valid number of shares (1-${buyableShares})`);
+        showSheetError('corporationModal', `Enter 1 to ${ShareDeals.count(buyableShares)} shares.`);
         return;
     }
 
     await submitGameAction('buy_shares', { corpId, shares: numShares }, {
-        errorText: 'Failed to buy shares',
+        errorText: "Couldn't buy shares. Nothing changed.",
         onSaved: () => closeModal('corporationModal'),
     });
 }
@@ -700,7 +744,7 @@ async function submitAddToCorporation() {
     if (!addToCorpId || !assetIds.length) return;
     const issueShares = document.querySelector('#addToCorpShares input:checked')?.value === 'shares';
     await submitGameAction('add_to_corporation', { corpId: addToCorpId, assetIds, issueShares }, {
-        errorText: 'Failed to add properties',
+        errorText: "Couldn't add properties. Nothing changed.",
         onSaved: () => closeModal('addToCorpModal'),
     });
 }
@@ -771,7 +815,7 @@ async function submitAddCashToCorporation() {
     if (!addCashToCorpId || !(amount > 0)) return;
     const issueShares = document.querySelector('#addCashToCorpShares input:checked')?.value === 'shares';
     await submitGameAction('manual_payment', { fromPlayerId: currentUser.id, toCorpId: addCashToCorpId, amount, issueShares }, {
-        errorText: 'Failed to add cash',
+        errorText: "Couldn't add cash. Nothing changed.",
         onSaved: () => closeModal('addCashToCorpModal'),
     });
 }

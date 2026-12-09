@@ -160,8 +160,8 @@ function mergerTally(state, proposal) {
 }
 
 function requireMergerTerms(state, acquirer, target, payload) {
-    if (!target) throw new GameRuleError(404, 'Corporation to merge with not found');
-    if (target.id === acquirer.id) throw new GameRuleError(400, 'A corporation cannot merge with itself');
+    if (!target) throw new GameRuleError(404, "That company isn't in this game.");
+    if (target.id === acquirer.id) throw new GameRuleError(400, "A company can't merge with itself.");
     if (corporationClosed(target)) throw new GameRuleError(400, `${target.ticker} is closed and cannot merge`);
     const cash = payload.cash === undefined || payload.cash === null || payload.cash === '' ? 0 : Number(payload.cash);
     if (!Number.isFinite(cash) || cash < 0) throw new GameRuleError(400, 'Cash must be $0 or more');
@@ -228,7 +228,7 @@ function proposeMerger(state, player, payload, events) {
 
 function voteMerger(state, player, payload, events) {
     const proposal = openMergers(state).find(item => item.id === payload.mergerId);
-    if (!proposal) throw new GameRuleError(404, 'Open merger vote not found');
+    if (!proposal) throw new GameRuleError(404, 'That merger vote has closed.');
     const tally = mergerTally(state, proposal);
     const voter = tally.voters.find(item => item.userId === player.userId);
     if (!voter) {
@@ -236,7 +236,7 @@ function voteMerger(state, player, payload, events) {
             ? `You run ${proposal.acquirerTicker}, so your ${proposal.targetTicker} shares already count as yes`
             : `Only ${proposal.targetTicker} shareholders vote on this merger`);
     }
-    if (typeof payload.approve !== 'boolean') throw new GameRuleError(400, 'approve must be true or false');
+    if (typeof payload.approve !== 'boolean') throw new GameRuleError(400, 'Vote yes or no.');
     proposal.votes[player.userId] = payload.approve;
     events.push(makeEvent(player, 'merger_vote', { ...mergerEventData(proposal, player), approve: payload.approve }));
     log(state, `${player.name} voted ${payload.approve ? 'yes' : 'no'} on merging ${proposal.targetTicker} into ${proposal.acquirerTicker}.`);
@@ -245,7 +245,7 @@ function voteMerger(state, player, payload, events) {
 
 function withdrawMerger(state, player, payload, events) {
     const proposal = openMergers(state).find(item => item.id === payload.mergerId);
-    if (!proposal) throw new GameRuleError(404, 'Open merger vote not found');
+    if (!proposal) throw new GameRuleError(404, 'That merger vote has closed.');
     const acquirer = findCorp(state, proposal.acquirerId);
     if (proposal.proposedById !== player.userId && !controlsCorporation(acquirer, player.userId)) {
         throw new GameRuleError(403, `Only ${proposal.proposedByName} or whoever runs ${proposal.acquirerTicker} can withdraw this merger`);

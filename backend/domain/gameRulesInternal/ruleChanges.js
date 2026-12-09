@@ -150,7 +150,7 @@ function requireOpenProposal(state) {
 function voteRuleChange(state, player, payload, events) {
     const proposal = requireOpenProposal(state);
     if (payload.proposalId && payload.proposalId !== proposal.id) throw new GameRuleError(409, 'That rule vote has already closed');
-    if (typeof payload.approve !== 'boolean') throw new GameRuleError(400, 'Vote with approve: true or false');
+    if (typeof payload.approve !== 'boolean') throw new GameRuleError(400, 'Vote yes or no.');
     const spec = RULES[proposal.rule];
     const what = `${spec.label} → ${formatRuleValue(proposal.rule, proposal.value)}`;
     if (!payload.approve) {

@@ -309,7 +309,7 @@ describe('POST /api/games/:id/actions', () => {
             .send(actionPayload('end_turn', {}, 1));
 
         expect(blocked.status).toBe(400);
-        expect(blocked.body.error).toBe('Game is paused');
+        expect(blocked.body.error).toBe('The game is paused.');
 
         const resume = await request(app)
             .post(`/api/games/${gameId}/actions`)
@@ -332,7 +332,7 @@ describe('POST /api/games/:id/actions', () => {
             .send(actionPayload('host_pause_game'));
 
         expect(res.status).toBe(403);
-        expect(res.body.error).toBe('Not the host');
+        expect(res.body.error).toBe('Only the host can do that.');
     });
 
     test('state persisted after action', async () => {

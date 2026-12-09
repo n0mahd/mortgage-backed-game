@@ -16,6 +16,7 @@ const {
     nonNegativeNumber,
     positiveInt,
     GameRuleError,
+    notEnoughCash,
 } = require('./util');
 const {
     recordCashFlow,
@@ -77,8 +78,8 @@ function optionalNewShares(value, name) {
 function tradingCorporation(state, corpId) {
     if (!corpId) return null;
     const corp = state.corporations.find(c => c.id === corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.status === 'merged') throw new GameRuleError(400, `${corp.ticker} merged into ${corp.mergedInto?.ticker || 'another corporation'} and cannot trade`);
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.status === 'merged') throw new GameRuleError(400, `${corp.ticker} merged into ${corp.mergedInto?.ticker || 'another company'}, so it can't trade`);
     return corp;
 }
 
@@ -105,8 +106,8 @@ function optionalTradeCorpId(value) {
 function validatePropertyDestination(state, propertyIds, receiver, corpId) {
     if (!corpId) return;
     const corp = state.corporations.find(c => c.id === corpId);
-    if (!corp) throw new GameRuleError(404, 'Corporation not found');
-    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} is insolvent and cannot take property`);
+    if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+    if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} went bust, so it can't take property.`);
     if (propertyIds.length === 0) throw new GameRuleError(400, `Choose a property to put into ${corp.ticker}`);
     if (!controlsCorporation(corp, receiver.userId)) {
         throw new GameRuleError(400, `${receiver.name} does not run ${corp.ticker}, so it cannot take the property`);
@@ -116,7 +117,7 @@ function validatePropertyDestination(state, propertyIds, receiver, corpId) {
 function transferPropertiesToCorporation(state, from, corp, ids) {
     ids.forEach(id => {
         const prop = state.properties.find(p => p.id === id);
-        if (!prop || prop.ownerId !== from.userId) throw new GameRuleError(400, 'Can only transfer owned property');
+        if (!prop || prop.ownerId !== from.userId) throw new GameRuleError(400, 'You can only trade property you own.');
         prop.ownerId = corp.id;
         prop.ownerName = `[${corp.ticker}]`;
         addCorporationAsset(corp, prop);
@@ -126,11 +127,11 @@ function transferPropertiesToCorporation(state, from, corp, ids) {
 // Trade share lists are [{ corpId, shares }]; repeated corporations are merged.
 function normalizeTradeShares(list) {
     if (list == null) return [];
-    if (!Array.isArray(list)) throw new GameRuleError(400, 'Trade shares must be a list');
+    if (!Array.isArray(list)) throw new GameRuleError(400, "That move isn't available.");
     const byCorp = new Map();
     list.forEach(item => {
         const corpId = String(item?.corpId || '').trim();
-        if (!corpId) throw new GameRuleError(400, 'Trade shares need a corpId');
+        if (!corpId) throw new GameRuleError(400, "That move isn't available.");
         const shares = positiveInt(item.shares, 'shares');
         byCorp.set(corpId, (byCorp.get(corpId) || 0) + shares);
     });
@@ -140,10 +141,10 @@ function normalizeTradeShares(list) {
 function validateShareTransferList(state, from, shareList) {
     shareList.forEach(({ corpId, shares }) => {
         const corp = state.corporations.find(c => c.id === corpId);
-        if (!corp) throw new GameRuleError(404, 'Corporation not found');
-        if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} is insolvent; its shares cannot be traded`);
+        if (!corp) throw new GameRuleError(404, "That company isn't in this game.");
+        if (corp.insolvent) throw new GameRuleError(400, `${corp.ticker} went bust, so its shares can't be traded.`);
         if (sharesFor(corp, from.userId) < shares) {
-            throw new GameRuleError(400, `${from.name} does not hold ${shares} share(s) of ${corp.ticker}`);
+            throw new GameRuleError(400, `${from.name} doesn't have ${Number(shares).toLocaleString('en-US')} ${corp.ticker} share${Number(shares) === 1 ? '' : 's'}`);
         }
     });
 }
@@ -189,7 +190,7 @@ function validateTradeSide(state, giver, receiver) {
         throw new GameRuleError(400, giver.corp ? `${giver.corp.ticker}'s treasury doesn't have $${giver.cash.toFixed(2)}` : 'Insufficient trade cash');
     }
     if (giver.corp) {
-        if (giver.corp.insolvent) throw new GameRuleError(400, `${giver.corp.ticker} is insolvent and cannot trade`);
+        if (giver.corp.insolvent) throw new GameRuleError(400, `${giver.corp.ticker} went bust, so it can't trade.`);
         if (!controlsCorporation(giver.corp, giver.player.userId)) {
             throw new GameRuleError(400, `${giver.player.name} does not run ${giver.corp.ticker}, so can't trade for it`);
         }
@@ -209,9 +210,9 @@ function validateTradeSide(state, giver, receiver) {
             }
         });
         giver.shares.forEach(({ corpId, shares }) => {
-            if (corpId !== giver.corp.id) throw new GameRuleError(400, `${giver.corp.ticker} can only trade its own treasury shares`);
+            if (corpId !== giver.corp.id) throw new GameRuleError(400, `${giver.corp.ticker} can only sell its own shares`);
             if (Number(giver.corp.treasuryShares || 0) < shares) {
-                throw new GameRuleError(400, `${giver.corp.ticker} holds only ${Number(giver.corp.treasuryShares || 0)} treasury share(s)`);
+                throw new GameRuleError(400, `${giver.corp.ticker} has only ${Number(giver.corp.treasuryShares || 0).toLocaleString('en-US')} share${Number(giver.corp.treasuryShares || 0) === 1 ? '' : 's'} for sale`);
             }
         });
     } else {
@@ -389,7 +390,7 @@ function transferTradeProperties(state, from, to, propertyIds, corpId) {
 function proposeTrade(state, actor, payload, events) {
     const terms = getTradeTerms(state, payload);
     const { player1, player2, player1Cash, player2Cash, player1AssetIds, player2AssetIds, player1Shares, player2Shares } = terms;
-    if (![player1.userId, player2.userId].includes(actor.userId)) throw new GameRuleError(403, 'Trade must involve acting player');
+    if (![player1.userId, player2.userId].includes(actor.userId)) throw new GameRuleError(403, 'You can only trade your own things.');
     const countered = payload.counterOfferId ? findCounterableTradeOffer(state, actor, payload.counterOfferId, terms) : null;
     validateTradeTerms(state, terms);
     const recipient = actor.userId === player1.userId ? player2 : player1;
@@ -463,8 +464,8 @@ function findCounterableTradeOffer(state, actor, offerId, terms) {
 
 function acceptTrade(state, actor, payload, events) {
     const offer = findPendingTradeOffer(state, payload.offerId);
-    if (![offer.player1Id, offer.player2Id].includes(actor.userId)) throw new GameRuleError(403, 'Trade must involve acting player');
-    if (offer.proposedById === actor.userId) throw new GameRuleError(403, 'Trade proposer cannot accept their own offer');
+    if (![offer.player1Id, offer.player2Id].includes(actor.userId)) throw new GameRuleError(403, 'You can only trade your own things.');
+    if (offer.proposedById === actor.userId) throw new GameRuleError(403, "You can't accept your own offer.");
     const terms = getTradeTerms(state, offer);
     validateTradeTerms(state, terms);
     log(state, `${actor.name} accepted ${offer.proposedByName}'s trade offer`);
@@ -488,7 +489,7 @@ function acceptTrade(state, actor, payload, events) {
 
 function cancelTrade(state, actor, payload, events) {
     const offer = findPendingTradeOffer(state, payload.offerId);
-    if (![offer.player1Id, offer.player2Id].includes(actor.userId)) throw new GameRuleError(403, 'Trade must involve acting player');
+    if (![offer.player1Id, offer.player2Id].includes(actor.userId)) throw new GameRuleError(403, 'You can only trade your own things.');
     offer.status = offer.proposedById === actor.userId ? 'canceled' : 'declined';
     markResolved(offer, actor);
     events.push(makeEvent(actor, 'trade_offer_canceled', {
@@ -517,7 +518,7 @@ function hostCancelTradeOffer(state, actor, payload, events) {
 
 function findPendingTradeOffer(state, offerId) {
     const offer = (state.marketOffers || []).find(item => item.id === offerId && item.status === 'pending');
-    if (!offer) throw new GameRuleError(404, 'Pending trade offer not found');
+    if (!offer) throw new GameRuleError(404, 'That offer has closed.');
     return offer;
 }
 
@@ -565,8 +566,8 @@ function manualPayment(state, actor, payload, events) {
     const to = state.players.find(p => p.userId === payload.toPlayerId);
     const amount = positiveNumber(payload.amount, 'amount');
     if (!from || !to || from.userId === to.userId) throw new GameRuleError(400, 'Invalid payment players');
-    if (from.userId !== actor.userId) throw new GameRuleError(403, 'Payment must be sent by actor');
-    if (from.cash < amount) throw new GameRuleError(400, 'Insufficient funds');
+    if (from.userId !== actor.userId) throw new GameRuleError(403, 'You can only send your own cash.');
+    if (from.cash < amount) throw notEnoughCash(from.cash, amount);
     from.cash -= amount;
     to.cash += amount;
     recordCashFlow(state, from.userId, to.userId, amount, { kind: 'payment', note: 'Sent money' });

@@ -683,7 +683,7 @@ describe('game rule edge cases', () => {
             event.data.jailReleased === true
         )).toBe(true);
         expect(() => applyAction(result.state, 'alice', { type: 'roll_dice', payload: {} }, { dice: [1, 1] }))
-            .toThrow('Dice already rolled this turn');
+            .toThrow("You've already rolled.");
     });
 
     test('rolling from Jail does not automatically use a Get Out of Jail Free card', () => {
@@ -1030,15 +1030,15 @@ describe('game rule edge cases', () => {
         });
 
         expect(() => applyAction(state, 'alice', { type: 'buy_shares', payload: { corpId: 'corp-1', shares: 1 } }))
-            .toThrow('Corporation is insolvent');
+            .toThrow('That company went bust.');
         expect(() => applyAction(state, 'alice', { type: 'issue_debt', payload: { issuerType: 'corporation', corpId: 'corp-1', amount: 100 } }))
-            .toThrow('Corporation is insolvent');
+            .toThrow('That company went bust.');
         expect(() => applyAction(state, 'alice', { type: 'change_chairman', payload: { corpId: 'corp-1', candidateUserId: 'bob' } }))
-            .toThrow('Corporation is insolvent');
+            .toThrow('That company went bust.');
         expect(() => applyAction(state, 'alice', { type: 'propose_chairman_vote', payload: { corpId: 'corp-1', candidateUserId: 'bob' } }))
-            .toThrow('Corporation is insolvent');
+            .toThrow('That company went bust.');
         expect(() => applyAction(state, 'alice', { type: 'support_chairman_vote', payload: { corpId: 'corp-1', voteId: 'vote-1' } }))
-            .toThrow('Corporation is insolvent');
+            .toThrow('That company went bust.');
     });
 
     test('refinance debt replaces selected loans and pays out only net new cash', () => {
@@ -1091,9 +1091,9 @@ describe('game rule edge cases', () => {
         expect(ended.state.ended).toBe(true);
 
         expect(() => applyAction(state, 'watcher', { type: 'roll_dice', payload: {} }, { hostId: 'watcher' }))
-            .toThrow('Actor is not a player in this game');
+            .toThrow("You're not in this game.");
         expect(() => applyAction(state, 'stranger', { type: 'host_pause_game', payload: {} }, { hostId: 'watcher' }))
-            .toThrow('Actor is not a player in this game');
+            .toThrow("You're not in this game.");
     });
 
     test('host can pause and resume while normal actions are blocked', () => {
@@ -1111,11 +1111,11 @@ describe('game rule edge cases', () => {
         expect(() => applyAction(paused.state, 'alice', {
             type: 'end_turn',
             payload: {},
-        }, { hostId: 'alice' })).toThrow('Game is paused');
+        }, { hostId: 'alice' })).toThrow('The game is paused.');
         expect(() => applyAction(paused.state, 'bob', {
             type: 'host_resume_game',
             payload: {},
-        }, { hostId: 'alice' })).toThrow('Not the host');
+        }, { hostId: 'alice' })).toThrow('Only the host can do that.');
 
         const resumed = applyAction(paused.state, 'alice', {
             type: 'host_resume_game',

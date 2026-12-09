@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { BASE, BASE_API, apiJson, loginPage, playerState, showMarketPane } = require('./helpers');
+const { BASE, BASE_API, apiJson, loginPage, playerState, showMarketPane, confirmInApp } = require('./helpers');
 
 async function setupThreePlayerGame(request, opts = {}) {
     const host = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
@@ -72,10 +72,10 @@ test.describe('Host cleanup controls', () => {
         await showMarketPane(page, 'Trade proposals');
         await expect(page.locator('#tradeOffersList')).toContainText("Bob's offer to", { timeout: 5000 });
 
-        page.once('dialog', dialog => dialog.accept());
         await page.getByRole('button', { name: 'Host Cancel' }).click();
-        await expect(page.locator('#market-status')).toContainText('canceled by host', { timeout: 5000 });
-        await expect(page.locator('#tradeOffersList')).toContainText('No pending trade offers');
+        await confirmInApp(page);
+        await expect(page.locator('#market-status')).toContainText('Offer canceled', { timeout: 5000 });
+        await expect(page.locator('#tradeOffersList')).toContainText('No offers right now');
 
         const fetched = await apiJson(request, 'get', `${BASE_API}/games/${setup.game.id}`, {
             headers: { Authorization: `Bearer ${setup.host.token}` },
@@ -116,9 +116,9 @@ test.describe('Host cleanup controls', () => {
         await expect(page.locator('#tradeOffersList')).toContainText("Bob's offer to", { timeout: 5000 });
         await expect(page.locator('#tradeOffersList')).toContainText('expired');
 
-        page.once('dialog', dialog => dialog.accept());
         await page.getByRole('button', { name: 'Clear Expired' }).click();
-        await expect(page.locator('#market-status')).toContainText('expired and was cleared', { timeout: 5000 });
+        await confirmInApp(page);
+        await expect(page.locator('#market-status')).toContainText('That offer expired', { timeout: 5000 });
         await expect(page.locator('#tradeOffersList')).toContainText('No pending trade offers');
 
         const fetched = await apiJson(request, 'get', `${BASE_API}/games/${setup.game.id}`, {
@@ -138,8 +138,8 @@ test.describe('Host cleanup controls', () => {
         await page.waitForLoadState('domcontentloaded');
         await expect(page.getByRole('button', { name: 'Pause Game' })).toBeVisible({ timeout: 5000 });
 
-        page.once('dialog', dialog => dialog.accept());
         await page.getByRole('button', { name: 'Pause Game' }).click();
+        await confirmInApp(page);
         await expect(page.locator('#pausePanel')).toContainText('paused the game', { timeout: 5000 });
         await expect(page.getByRole('button', { name: 'Resume Game' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Roll Dice' })).toBeHidden();
@@ -159,9 +159,8 @@ test.describe('Host cleanup controls', () => {
             },
         });
         expect(blocked.status()).toBe(400);
-        expect((await blocked.json()).error).toBe('Game is paused');
+        expect((await blocked.json()).error).toBe('The game is paused.');
 
-        page.once('dialog', dialog => dialog.accept());
         await page.getByRole('button', { name: 'Resume Game' }).click();
         await expect(page.locator('#pausePanel')).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Pause Game' })).toBeVisible();
