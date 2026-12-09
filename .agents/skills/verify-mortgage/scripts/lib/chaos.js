@@ -31,6 +31,30 @@ const JUNK = [
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// Playwright refuses `.fill('abc')` on `<input type="number">` with an uncaught error.
+// For number inputs, numeric values use `.fill()` normally and non-numeric strings inject
+// via DOM value + input/change events so the field is genuinely stress-tested without crashing.
+async function fillInputSafely(locator, value) {
+    const str = String(value ?? '');
+    const type = await locator.getAttribute('type').catch(() => '');
+    const isNonNumeric = str !== '' && (Number.isNaN(Number(str.trim())) || /[^0-9.eE+\-\s]/.test(str));
+    if (type === 'number' && isNonNumeric) {
+        await locator.evaluate((el, val) => {
+            el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, str).catch(() => {});
+        return;
+    }
+    await locator.fill(str).catch(async () => {
+        await locator.evaluate((el, val) => {
+            el.value = val;
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }, str).catch(() => {});
+    });
+}
+
 // A second roll is only legal right after doubles; the engine says so in its log line.
 // The log keeps its last 100 lines, so new lines are found after the last line seen before.
 function newLogLines(beforeState, afterState) {
@@ -130,7 +154,7 @@ class Chaos {
         let what;
         if (control.kind.startsWith('input:') || control.kind === 'textarea') {
             const junk = bot.pick(JUNK);
-            await el.fill(junk.value).catch(() => {});
+            await fillInputSafely(el, junk.value);
             what = `typed "${junk.value}" into ${control.label}`;
         } else if (control.kind === 'select') {
             const options = await el.locator('option').allInnerTexts();
@@ -151,7 +175,7 @@ class Chaos {
     }
 
     async submitOpenModal(seat) {
-        const submit = seat.page.locator('.modal.active').locator('#confirm-purchase-btn, #start-auction-btn, #create-ipo-btn, #process-debt-btn, #confirm-house-purchase-btn, [data-game-action="buy-shares"]').first();
+        const submit = seat.page.locator('.modal.active').locator('#confirm-purchase-btn, #start-auction-btn, #create-ipo-btn, #process-debt-btn, #confirm-house-purchase-btn, [data-game-action="buy-shares"], #add-cash-to-corp-btn, #mergerSendBtn').first();
         if (await this.bot.usable(submit)) {
             this.ctx.log(`    chaos: ${seat.name} submits the open form`);
             await submit.click({ timeout: 3000 }).catch(() => {});
@@ -179,7 +203,7 @@ class Chaos {
             await bot.gameTab(bidder);
             const input = bidder.page.locator('#auctionBidAmount');
             if (!(await input.count())) return;
-            await input.fill(junk.value);
+            await fillInputSafely(input, junk.value);
             await bot.gameButton(bidder, 'place-auction-bid').click().catch(() => {});
             return this.judge(bidder, before, junk, 'auction bid');
         }
@@ -190,17 +214,18 @@ class Chaos {
             await p.locator('#debtModal').waitFor({ state: 'visible' });
             await p.locator('#debtAction').selectOption(form === 'debt' ? 'issue' : 'loans');
             field = form === 'debt' ? '#loanAmount' : '#loanList .loan-row input[type="number"]';
-            await p.locator(field).first().fill(junk.value);
+            if (!(await p.locator(field).count())) return;
+            await fillInputSafely(p.locator(field).first(), junk.value);
             const submit = form === 'debt' ? '#process-debt-btn' : '#loanList .loan-row [data-loan-pay]';
             await p.locator(submit).first().click().catch(() => {});
         } else if (form === 'ipo') {
             if (!(await bot.usable(bot.gameButton(seat, 'open-ipo')))) return;
             await bot.gameButton(seat, 'open-ipo').click();
             await p.locator('#ipoModal').waitFor({ state: 'visible' });
-            // Every company has 1,000 shares, so the ticker is the only free-text field.
+            // Every company starts with 12,000 shares, so the ticker is the only free-text field.
             field = '#ipoTicker';
             const ticker = bot.pick(['', 'A', 'TOOLONGTICKER', 'x-1', '😀', junk.value]);
-            await p.locator(field).fill(ticker);
+            await fillInputSafely(p.locator(field), ticker);
             // The engine keeps a ticker's letters and digits (up to 8), so "Infinity" is a fine ticker;
             // only a ticker with none left is junk.
             junk = { value: ticker, invalid: ticker.replace(/[^A-Za-z0-9]/g, '') === '' };
@@ -208,13 +233,13 @@ class Chaos {
             await p.locator('#create-ipo-btn').click().catch(() => {});
         } else if (form === 'payment') {
             await bot.marketTab(seat, 'payment');
-            await p.locator('#paymentAmount').fill(junk.value);
+            await fillInputSafely(p.locator('#paymentAmount'), junk.value);
             await p.locator('#makePaymentBtn').click().catch(() => {});
             field = 'payment amount';
         } else if (form === 'trade') {
             await bot.marketTab(seat, 'trade');
             field = bot.pick(['#player1Cash', '#player2Cash']);
-            await p.locator(field).fill(junk.value);
+            await fillInputSafely(p.locator(field), junk.value);
             await p.locator('#executeTradeBtn').click().catch(() => {});
         }
         return this.judge(seat, before, junk, `${form} (${field})`);

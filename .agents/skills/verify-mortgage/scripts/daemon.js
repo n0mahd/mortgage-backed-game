@@ -101,10 +101,26 @@ function finding({ severity, category, seat, title, detail }) {
     return entry;
 }
 
+async function waitModalSettled(page) {
+    await page.evaluate(async () => {
+        const modal = document.querySelector('.modal.active');
+        if (!modal) return;
+        const anims = typeof modal.getAnimations === 'function' ? modal.getAnimations({ subtree: true }) : [];
+        if (anims.length) {
+            await Promise.race([
+                Promise.all(anims.map(a => a.finished.catch(() => {}))),
+                new Promise(r => setTimeout(r, 350)),
+            ]);
+        }
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }).catch(() => {});
+}
+
 async function shot(seat, name) {
     shotCounter++;
     const file = path.join(gameDir, `${String(shotCounter).padStart(3, '0')}-s${seat.index}-${seat.name}-${name}.png`.replace(/[^\w.\-/]/g, '_'));
     try {
+        await waitModalSettled(seat.page);
         await seat.page.screenshot({ path: file, fullPage: true });
         const snap = await seat.page.evaluate(snapshotInPage, { maxTextChars: 4000 });
         fs.writeFileSync(file.replace(/\.png$/, '.txt'), formatView(seat, snap));
@@ -179,6 +195,25 @@ const ctx = {
     },
     recordDialog(seat, entry) {
         log(`    dialog on seat ${seat.index} ${seat.name}: ${entry.type} "${entry.message}" (${entry.handled})`);
+        if (entry.type === 'alert' || entry.type === 'confirm' || entry.type === 'prompt') {
+            finding({
+                severity: 'low',
+                category: 'ux-dialog',
+                seat,
+                title: `Native browser ${entry.type}() dialog shown`,
+                detail: String(entry.message || '').slice(0, 180),
+            });
+        }
+    },
+    recordUnexpected404(seat, method, url) {
+        const cleanUrl = String(url || '').replace(/^https?:\/\/[^/]+/, '').replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, ':id');
+        finding({
+            severity: 'low',
+            category: 'ux-404',
+            seat,
+            title: `Unexpected 404 on load: ${method} ${cleanUrl}`,
+            detail: `${method} ${cleanUrl}`,
+        });
     },
 };
 
@@ -257,15 +292,24 @@ let alertsBrowserPromise = null;
 function startAlertsBrowser() {
     if (!alertsBrowserPromise) {
         const { chromium } = require(path.join(runs.REPO_ROOT, 'node_modules', '@playwright', 'test'));
-        const opts = { headless: !run.headed, channel: 'chromium' };
-        if (process.env.VERIFY_CHROMIUM) opts.executablePath = process.env.VERIFY_CHROMIUM;
-        // Like startBrowser: fall back to the system Chromium when Playwright's is missing.
-        alertsBrowserPromise = chromium.launch(opts)
+        const baseOpts = { headless: !run.headed };
+        const launchSystem = () => {
+            const executablePath = process.env.VERIFY_CHROMIUM || '/usr/bin/chromium';
+            const args = run.headed ? [] : ['--headless=new'];
+            return chromium.launch({ ...baseOpts, executablePath, args });
+        };
+        const attempt = process.env.VERIFY_CHROMIUM
+            ? launchSystem()
+            : chromium.launch({ ...baseOpts, channel: 'chromium' }).catch(err => {
+                log(`alerts browser channel=chromium failed (${err.message.split('\n')[0]}); trying /usr/bin/chromium with --headless=new`);
+                return launchSystem();
+            });
+        alertsBrowserPromise = attempt
+            .then(b => (alertsBrowser = b))
             .catch(err => {
-                log(`bundled chromium (alerts) failed (${err.message.split('\n')[0]}); trying /usr/bin/chromium`);
-                return chromium.launch({ ...opts, executablePath: '/usr/bin/chromium' });
-            })
-            .then(b => (alertsBrowser = b));
+                alertsBrowserPromise = null;
+                throw err;
+            });
     }
     return alertsBrowserPromise;
 }
@@ -748,6 +792,12 @@ function writeReport() {
     if (journeyRun) {
         lines.push('', '## App journeys', '', `Run ${journeyRun.k}${journeyRun.done ? `, ${journeyRun.minutes} min` : ' (still running)'}; evidence in \`${path.relative(evidence, journeyRun.dir)}/\`.`, '');
         lines.push(journeysLib.formatResults(journeyRun.results, { everPassed: journeyTotals() }));
+    }
+    const uxCategories = ['ux-layout', 'ux-a11y', 'ux-copy', 'ux-dialog', 'ux-404'];
+    const uxCounts = uxCategories.map(cat => [cat, findings.filter(f => f.category === cat).reduce((n, f) => n + f.count, 0), findings.filter(f => f.category === cat).length]);
+    if (uxCounts.some(([, total]) => total > 0)) {
+        lines.push('', '## UX audit summary (non-blocking before/after baseline)', '', '| Category | Unique | Total occurrences |', '| --- | --- | --- |');
+        uxCounts.forEach(([cat, total, unique]) => lines.push(`| ${cat} | ${unique} | ${total} |`));
     }
     lines.push('', `## Findings (${findings.length})`, '');
     if (!sorted.length) lines.push('None.');

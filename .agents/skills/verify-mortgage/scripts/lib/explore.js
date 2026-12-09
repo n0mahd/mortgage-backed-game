@@ -11,12 +11,19 @@
 // and their answers).
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const isOpenCorp = c => !!c && !c.insolvent && c.status !== 'merged';
 
 // Pathways a new rule proposal can lead to.
 const RULE_PROPOSE_PATHS = [
     'rules.propose-pass-go', 'rules.propose-loan-rate', 'rules.agree', 'rules.passed-pass-go', 'rules.passed-loan-rate',
     'rules.rejected', 'rules.withdrawn', 'rules.expired', 'rules.pass-go-new-amount', 'rules.loan-at-voted-rate',
     'rules.old-loan-keeps-rate', 'rules.vote-badge', 'rules.vote-off-turn', 'rules.vote-during-auction', 'rules.review-marks',
+    'rules.edit-before-send',
+];
+
+const MERGER_PATHS = [
+    'merger.propose', 'merger.vote-yes', 'merger.vote-no', 'merger.completed', 'merger.renamed',
+    'merger.rejected', 'merger.withdrawn', 'merger.expired', 'merger.buyer-passes-alone', 'merger.flow-diagram',
 ];
 
 class Explore {
@@ -115,9 +122,10 @@ class Explore {
 
     rescue() {
         // Survive a bankruptcy claim unless an unreached bankruptcy pathway is the point.
-        // The rule-vote bankruptcy stages exist to go bankrupt.
-        if (this.active && /rule-vote-bankrupt/.test(this.active.name)) return false;
-        if (this.active && /near-bankrupt|broke-to-bank|bankrupt-chairman/.test(this.active.name)) {
+        // The rule-vote bankruptcy and broke-to-bank stages exist specifically to go bankrupt.
+        if (this.active && /rule-vote-bankrupt|broke-to-bank/.test(this.active.name)) return false;
+        if (this.active && /near-bankrupt|bankrupt-chairman/.test(this.active.name)) {
+            if (this.active.pathway === 'bankrupt.to-player' || this.active.pathway === 'corp.chairman-after-bankruptcy') return false;
             return this.wants('bankrupt.claim-settled') || this.wants('bankrupt.claim-payment');
         }
         return true;
@@ -127,13 +135,28 @@ class Explore {
     options(me, state, done) {
         const bot = this.bot;
         const out = [];
-        const myCorps = (state.corporations || []).filter(c => c.chairmanId === me.userId && !c.insolvent);
-        const held = (state.corporations || []).filter(c => !c.insolvent && (c.shareholders || []).some(h => h.userId === me.userId && Number(h.shares) > 0));
-        if (!done.has('refinance') && (me.debts || []).length && this.wants('debt.refinance')) out.push(['refinance', 0.8]);
+        const openCorps = (state.corporations || []).filter(isOpenCorp);
+        const myCorps = openCorps.filter(c => c.chairmanId === me.userId);
+        const held = openCorps.filter(c => (c.shareholders || []).some(h => h.userId === me.userId && Number(h.shares) > 0));
+        if (!done.has('refinance') && (me.debts || []).length && this.wantsAny('debt.refinance', 'debt.refinance-paydown')) out.push(['refinance', 0.8]);
         if (!done.has('corp-debt') && myCorps.length && this.wants('debt.issue-corporate')) out.push(['corp-debt', 0.8]);
+        if (!done.has('corp-borrow-desk') && myCorps.length && this.wants('debt.corp-borrow-shortcut')) out.push(['corp-borrow-desk', 0.85]);
+        const myCorpsWithDebt = myCorps.filter(c => (c.debts || []).length > 0);
+        if (!done.has('corp-debt-manage') && this.active?.name !== 'corp-loan-due' && myCorpsWithDebt.length && this.wantsAny('debt.corp-pay', 'debt.corp-payoff', 'debt.corp-autopay', 'debt.corp-refinance', 'debt.refinance-paydown')) {
+            out.push(['corp-debt-manage', 0.9]);
+        }
+        if (!done.has('add-cash-corp') && myCorps.length && Number(me.cash) >= 40 && this.wantsAny('desk.add-cash-shares', 'desk.add-cash-gift', 'refuse.add-cash-over-cash')) {
+            out.push(['add-cash-corp', 0.85]);
+        }
+        if (!done.has('add-cash-market') && myCorps.length && Number(me.cash) >= 25 && this.wants('desk.add-cash-market')) {
+            out.push(['add-cash-market', 0.85]);
+        }
+        if (!done.has('ui-surfaces') && this.wantsAny('ui.log-inspect', 'ui.past-trades-filter', 'ui.board-square-focus')) {
+            out.push(['ui-surfaces', 0.65]);
+        }
         if (!done.has('majority') && held.some(c => this.holds(c, me) * 2 > c.totalShares) && this.wants('corp.chairman-majority')) out.push(['majority', 0.8]);
         if (!done.has('vote') && held.some(c => !(c.chairmanVotes || []).some(v => v.status === 'open')) && this.wantsAny('corp.vote-propose', 'corp.vote-support', 'corp.vote-passes')) out.push(['vote', 0.6]);
-        const forSale = (state.corporations || []).filter(c => !c.insolvent && (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0));
+        const forSale = openCorps.filter(c => (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0));
         if (!done.has('stake') && forSale.length && Number(me.cash) > 300 && this.wantsAny('corp.vote-propose', 'corp.vote-passes', 'corp.chairman-majority', 'corp.majority-gained', 'corp.share-offer')) out.push(['stake', 0.7]);
         const mineOpen = (state.marketOffers || []).some(o => o.status === 'pending' && o.proposedById === me.userId);
         if (!done.has('withdraw') && mineOpen && this.wants('trade.withdraw')) out.push(['withdraw', 0.9]);
@@ -153,15 +176,19 @@ class Explore {
         if (!done.has('settle') && (me.debts || []).length && this.wantsAny('debt.pay', 'debt.payoff')) out.push(['settle', 0.7]);
         if (!done.has('autopay') && (me.debts || []).some(d => d.autopay !== 'off') && this.wantsAny('debt.autopay-off', 'debt.autopay-interest-only', 'debt.unpaid-interest')) out.push(['autopay', 0.7]);
         if (!done.has('probe') && this.wantsAny('refuse.bid-over-cash', 'refuse.pay-over-cash', 'refuse.junk-amount', 'refuse.trade-not-owned', 'refuse.loan-over-limit', 'refuse.trade-built-group', 'refuse.force-buy-shares')) out.push(['probe', 0.5]);
-        if (!done.has('trade') && this.wantsAny('trade.propose', 'trade.accept', 'trade.decline', 'trade.withdraw', 'trade.host-cancel', 'trade.expire')) out.push(['trade', this.holdingOffersFor(state, 'trade.expire') ? 0.9 : 0.35]);
-        // The chairman's desk.
-        const run = (state.corporations || []).filter(c => this.runs(c, me));
+        if (!done.has('trade') && this.wantsAny('trade.propose', 'trade.accept', 'trade.decline', 'trade.withdraw', 'trade.host-cancel', 'trade.expire', 'trade.counter-propose', 'trade.counter-accept', 'trade.counter-decline', 'trade.counter-stop')) out.push(['trade', this.holdingOffersFor(state, 'trade.expire') ? 0.9 : 0.45]);
+        if (!done.has('houses') && Number(me.cash) >= 150 && this.playerGroup(state, me) && this.wantsAny('houses.buy', 'houses.hotel')) out.push(['houses', 0.9]);
+        // The chairman's desk and mergers.
+        const run = openCorps.filter(c => this.runs(c, me));
         const tradeable = state.players.some(p => !p.bankrupt && p.userId !== me.userId && (p.properties || []).length);
+        const myOpenMerger = (state.mergerProposals || []).find(m => m.status === 'open' && m.proposedById === me.userId);
+        if (!done.has('withdraw-merger') && myOpenMerger && this.wants('merger.withdrawn')) out.push(['withdraw-merger', 0.9]);
+        if (!done.has('propose-merger') && this.mergerPair(state, me) && this.wantsAny(...MERGER_PATHS)) out.push(['propose-merger', 0.85]);
         if (!done.has('dividend') && run.some(c => Number(c.cash) >= 1) && this.wants('desk.dividend')) out.push(['dividend', 0.8]);
         if (!done.has('rent-vote') && this.voteCorp(state, me) && this.wantsAny('desk.rent-vote-propose', 'desk.rent-vote-support', 'desk.rent-vote-reject', 'desk.rent-vote-passes')) out.push(['rent-vote', 0.8]);
         if (!done.has('build-for-corp') && run.some(c => Number(c.cash) >= 100 && this.corpGroup(state, c)) && this.wants('desk.build-for-corp')) out.push(['build-for-corp', 0.8]);
-        if (!done.has('trade-as-corp') && run.some(c => Number(c.cash) >= 10) && tradeable && this.wants('desk.trade-as-corp')) out.push(['trade-as-corp', 0.7]);
-        const othersCorps = (state.corporations || []).filter(c => !c.insolvent && c.chairmanId && !this.runs(c, me));
+        if (!done.has('trade-as-corp') && run.some(c => Number(c.cash) >= 10) && tradeable && this.wantsAny('desk.trade-as-corp', 'desk.trade-new-shares')) out.push(['trade-as-corp', 0.75]);
+        const othersCorps = openCorps.filter(c => c.chairmanId && !this.runs(c, me));
         if ((me.properties || []).length && othersCorps.length) {
             if (!done.has('property-offer') && this.holdingOffersFor(state, 'desk.offer-expired')) out.push(['property-offer', 0.9]);
             if (!done.has('property-offer') && this.wantsAny('desk.offer-made', 'desk.offer-accepted-shares', 'desk.offer-accepted-cash', 'desk.offer-countered', 'desk.offer-declined', 'desk.offer-withdrawn', 'desk.offer-expired')) out.push(['property-offer', 0.7]);
@@ -219,13 +246,13 @@ class Explore {
 
     // Mirrors controlsCorporation: the chairman or a majority holder runs it.
     runs(corp, me) {
-        return !!corp && !corp.insolvent && (corp.chairmanId === me.userId || this.holds(corp, me) * 2 > Number(corp.totalShares || 0));
+        return isOpenCorp(corp) && (corp.chairmanId === me.userId || this.holds(corp, me) * 2 > Number(corp.totalShares || 0));
     }
 
     // A company where `me` may open a rent policy vote now: a holder who doesn't run it
     // (the runner just switches it), with no vote open.
     voteCorp(state, me) {
-        return (state.corporations || []).find(c => !c.insolvent && this.holds(c, me) > 0 && !c.rentPolicyVote
+        return (state.corporations || []).find(c => isOpenCorp(c) && this.holds(c, me) > 0 && !c.rentPolicyVote
             && !this.runs(c, me));
     }
 
@@ -235,12 +262,48 @@ class Explore {
         return [...colors].find(color => !['Railroad', 'Utility'].includes(color) && state.properties.filter(p => p.color === color).every(p => p.ownerId === corp.id)) || null;
     }
 
+    // A colour group the player owns whole (with room for houses/hotels), or null.
+    playerGroup(state, me) {
+        const colors = new Set(state.properties.filter(p => p.ownerId === me.userId).map(p => p.color));
+        return [...colors].find(color => !['Railroad', 'Utility'].includes(color)
+            && state.properties.filter(p => p.color === color).every(p => p.ownerId === me.userId)
+            && state.properties.filter(p => p.color === color).some(p => Number(p.houses || 0) < 5)) || null;
+    }
+
+    // An eligible (acquirer, target) pair for `me` to propose a merger, or null.
+    mergerPair(state, me) {
+        const openIds = new Set((state.mergerProposals || []).filter(m => m.status === 'open').flatMap(m => [m.acquirerId, m.targetId]));
+        const free = (state.corporations || []).filter(c => isOpenCorp(c) && !openIds.has(c.id));
+        const acquirers = free.filter(c => this.runs(c, me));
+        const pairs = [];
+        for (const acq of acquirers) {
+            for (const tgt of free) {
+                if (tgt.id === acq.id) continue;
+                const buyerMaj = this.holds(tgt, me) * 2 > Number(tgt.totalShares || 0);
+                pairs.push({ acquirer: acq, target: tgt, buyerMaj });
+            }
+        }
+        if (!pairs.length) return null;
+        if (this.wants('merger.buyer-passes-alone')) {
+            const alone = pairs.find(p => p.buyerMaj);
+            if (alone) return alone;
+        }
+        return pairs.find(p => !p.buyerMaj) || pairs[0];
+    }
+
     // ----- UI actions only exploration uses -----
 
     async run(kind, seat, me, state) {
         const bot = this.bot;
         if (kind === 'refinance') return this.refinance(seat, me);
         if (kind === 'corp-debt') return this.corporateDebt(seat, me, state);
+        if (kind === 'corp-borrow-desk') return this.borrowForCorpDesk(seat, me, state);
+        if (kind === 'corp-debt-manage') return this.manageCorpDebt(seat, me, state);
+        if (kind === 'add-cash-corp') return this.addCashToCorp(seat, me, state);
+        if (kind === 'add-cash-market') return this.addCashViaMarket(seat, me, state);
+        if (kind === 'ui-surfaces') return this.inspectUiSurfaces(seat, state);
+        if (kind === 'propose-merger') return this.proposeMerger(seat, me, state);
+        if (kind === 'withdraw-merger') return this.withdrawMerger(seat, me, state);
         if (kind === 'majority') return this.changeChairman(seat, me, state);
         if (kind === 'vote') return this.proposeVote(seat, me, state);
         if (kind === 'stake') return this.buyStake(seat, me, state);
@@ -258,6 +321,7 @@ class Explore {
         }
         if (kind === 'settle') return bot.settleDebt(seat, { partial: !this.wants('debt.payoff') && bot.chance(0.5) });
         if (kind === 'autopay') return bot.setAutopay(seat, this.wantsAny('debt.autopay-off', 'debt.unpaid-interest') ? 'off' : 'interest_only');
+        if (kind === 'houses') return bot.buyHouses(seat, me);
         if (kind === 'trade') return bot.proposeTrade(seat, me, state);
         if (kind === 'probe') return this.refusalProbe(seat, me, state);
         if (kind === 'dividend') return this.payDividend(seat, me, state);
@@ -349,6 +413,17 @@ class Explore {
         await seat.page.locator('#player2Select').selectOption({ value: target.userId });
         const box = seat.page.locator('#player2Assets input[type="checkbox"]:not([disabled])');
         if (await box.count()) await box.nth(Math.floor(bot.rand() * await box.count())).check();
+        const newSharesInput = seat.page.locator('#player1NewShares');
+        if (this.wants('desk.trade-new-shares') && await newSharesInput.count() && await newSharesInput.isVisible().catch(() => false)) {
+            await seat.page.locator('#player1Cash').fill('0');
+            await seat.page.locator('#player2Cash').fill('0');
+            const fairBtn = seat.page.locator('[data-game-action="use-fair-new-shares"][data-side="player1"]');
+            if (await bot.usable(fairBtn)) await fairBtn.click();
+            else await newSharesInput.fill('200');
+            await bot.firstTime('trade-new-shares', [seat], 'market-trade-new-shares');
+            await bot.act(seat, `propose a trade as ${corp.ticker} with new shares`, () => seat.page.locator('#executeTradeBtn').click(), { allowRejection: true });
+            return bot.gameTab(seat);
+        }
         await seat.page.locator('#player1Cash').fill(String(Math.max(1, Math.min(Math.floor(Number(corp.cash)) - 1, 150))));
         await seat.page.locator('#player2Cash').fill('0');
         await bot.firstTime('trade-as-corp', [seat], 'market-trade-as-corporation');
@@ -356,10 +431,125 @@ class Explore {
         await bot.gameTab(seat);
     }
 
+    // ----- mergers (Market › Trade → Merge sheet; Trade proposals → Vote/Withdraw) -----
+
+    async proposeMerger(seat, me, state) {
+        const bot = this.bot;
+        const pair = this.mergerPair(state, me);
+        if (!pair) return;
+        const { acquirer, target } = pair;
+        await bot.marketTab(seat, 'trade');
+        await bot.tradeParties(seat, `corp:${acquirer.id}`, `corp:${target.id}`);
+        const mergeRadio = seat.page.locator('input[name="tradeMergeChoice"][value="merge"]');
+        if (await mergeRadio.count() && !(await mergeRadio.isChecked().catch(() => false))) {
+            await mergeRadio.check();
+        }
+        const openBtn = seat.page.locator('#executeTradeBtn');
+        if (!(await bot.usable(openBtn))) return bot.gameTab(seat);
+        await openBtn.click();
+        const modal = seat.page.locator('#mergerModal');
+        await modal.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+        if (!(await modal.isVisible().catch(() => false))) return bot.gameTab(seat);
+        const combinedCash = Math.floor(Number(acquirer.cash || 0) + Number(target.cash || 0));
+        if (combinedCash >= 20) {
+            await seat.page.locator('#mergerCash').fill(String(Math.min(50, Math.floor(combinedCash / 4))));
+        }
+        const fairBtn = modal.locator('[data-game-action="merger-use-fair"]');
+        if (await bot.usable(fairBtn)) await fairBtn.click();
+        if (this.wants('merger.flow-diagram')) {
+            const flowBtn = modal.locator('[data-game-action="merger-toggle-flow"]');
+            if (await bot.usable(flowBtn)) {
+                await flowBtn.click();
+                if (await modal.locator('.merger-flow').isVisible().catch(() => false)) {
+                    this.ctx.markUi('merger.flow-diagram');
+                    await bot.firstTime('merger-flow', [seat], 'merger-flow-diagram');
+                }
+            }
+        }
+        if (this.wants('merger.renamed')) {
+            const newChoice = modal.locator('input[name="mergerTickerChoice"][value="new"]');
+            if (await newChoice.count()) {
+                await newChoice.check();
+                const fresh = `MG${Math.floor(10 + bot.rand() * 89)}${String(Date.now()).slice(-2)}`;
+                await seat.page.locator('#mergerTicker').fill(fresh);
+            }
+        }
+        await bot.firstTime('merger-modal', [seat], 'merger-modal');
+        const send = seat.page.locator('#mergerSendBtn');
+        if (await bot.usable(send)) {
+            await bot.act(seat, `propose merger of ${target.ticker} into ${acquirer.ticker}`, () => send.click(), { allowRejection: true });
+        }
+        await bot.closeModals(seat);
+        await bot.gameTab(seat);
+    }
+
+    async withdrawMerger(seat, me, state) {
+        const bot = this.bot;
+        const m = (state.mergerProposals || []).find(p => p.status === 'open' && p.proposedById === me.userId);
+        if (!m) return;
+        await bot.marketTab(seat, 'proposals');
+        const btn = seat.page.locator(`#tradeOffersList [data-merger-id="${m.id}"] [data-game-action="merger-withdraw"]`);
+        if (await bot.usable(btn)) {
+            await bot.act(seat, `withdraw merger ${m.targetTicker} into ${m.acquirerTicker}`, () => btn.click(), { allowRejection: true });
+        }
+        await bot.gameTab(seat);
+    }
+
+    // Decide once per open merger how target shareholders answer: 'yes', 'no', or 'hold' (expire/withdraw).
+    mergerPolicy(proposal) {
+        this.mergerPlans = this.mergerPlans || new Map();
+        if (this.mergerPlans.has(proposal.id)) return this.mergerPlans.get(proposal.id);
+        this.refresh();
+        const proposer = this.bot.seatById(proposal.proposedById);
+        const botProposer = proposer && !proposer.human;
+        let plan;
+        if (botProposer && this.wants('merger.expired')) plan = 'hold';
+        else if (botProposer && this.wants('merger.withdrawn')) plan = 'hold';
+        else if (this.wantsAny('merger.vote-no', 'merger.rejected') && (!this.wantsAny('merger.completed', 'merger.renamed') || this.bot.chance(0.45))) plan = 'no';
+        else if (this.wantsAny('merger.vote-yes', 'merger.completed', 'merger.renamed')) plan = 'yes';
+        else plan = this.bot.chance(0.6) ? 'yes' : 'no';
+        this.mergerPlans.set(proposal.id, plan);
+        this.ctx.log(`    merger ${proposal.targetTicker} -> ${proposal.acquirerTicker}: bots will ${plan === 'hold' ? 'leave it unanswered' : `vote ${plan}`}`);
+        return plan;
+    }
+
+    async handleMergers() {
+        const bot = this.bot;
+        const { state } = bot.server();
+        for (const m of (state.mergerProposals || []).filter(p => p.status === 'open')) {
+            const plan = this.mergerPolicy(m);
+            if (plan === 'hold') continue;
+            const acq = (state.corporations || []).find(c => c.id === m.acquirerId);
+            const tgt = (state.corporations || []).find(c => c.id === m.targetId);
+            if (!isOpenCorp(acq) || !isOpenCorp(tgt)) continue;
+            const voter = (tgt.shareholders || []).find(h => {
+                if (!(Number(h.shares) > 0)) return false;
+                if (Object.prototype.hasOwnProperty.call(m.votes || {}, h.userId)) return false;
+                const pl = state.players.find(p => p.userId === h.userId && !p.bankrupt);
+                if (!pl || this.runs(acq, pl)) return false;
+                const s = bot.seatById(h.userId);
+                return !!s && !s.human && !s.offline;
+            });
+            if (!voter) continue;
+            const key = `merger:${m.id}:${voter.userId}`;
+            if (this.answered.has(key)) continue;
+            this.answered.add(key);
+            const seat = bot.seatById(voter.userId);
+            await bot.marketTab(seat, 'proposals');
+            const approve = plan === 'yes';
+            const btn = seat.page.locator(`#tradeOffersList [data-merger-id="${m.id}"] [data-game-action="merger-vote"][data-approve="${approve}"]`);
+            if (await bot.usable(btn)) {
+                await bot.firstTime('merger-vote-card', [seat], 'merger-vote-card');
+                await bot.act(seat, `vote ${plan} on merging ${m.targetTicker} into ${m.acquirerTicker}`, () => btn.click(), { allowRejection: true });
+            }
+            await bot.gameTab(seat);
+        }
+    }
+
     // Corporations → Offer a property to <ticker>: book value or a set price, for shares or treasury cash.
     async offerProperty(seat, me, state) {
         const bot = this.bot;
-        const corps = (state.corporations || []).filter(c => !c.insolvent && c.chairmanId && !this.runs(c, me));
+        const corps = (state.corporations || []).filter(c => isOpenCorp(c) && c.chairmanId && !this.runs(c, me));
         const corp = bot.pick(corps);
         if (!corp) return;
         const modal = await this.openCorporations(seat, corp.id);
@@ -400,7 +590,7 @@ class Explore {
     // Corporations → Or trade it for the chairman's own shares: property into the company, shares back.
     async propertyForShares(seat, me, state) {
         const bot = this.bot;
-        const corp = bot.pick((state.corporations || []).filter(c => !c.insolvent && c.chairmanId && !this.runs(c, me)
+        const corp = bot.pick((state.corporations || []).filter(c => isOpenCorp(c) && c.chairmanId && !this.runs(c, me)
             && (c.shareholders || []).some(h => h.userId === c.chairmanId && Number(h.shares) > 1)));
         if (!corp) return;
         const modal = await this.openCorporations(seat, corp.id);
@@ -430,7 +620,7 @@ class Explore {
     async handleCorpRequests() {
         const bot = this.bot;
         const { state } = bot.server();
-        for (const corp of (state.corporations || []).filter(c => c.rentPolicyVote && !c.insolvent)) {
+        for (const corp of (state.corporations || []).filter(c => c.rentPolicyVote && isOpenCorp(c))) {
             const vote = corp.rentPolicyVote;
             const holder = (corp.shareholders || []).find(h => Number(h.shares) > 0 && !vote.supporterIds.includes(h.userId) && bot.seatById(h.userId) && !bot.seatById(h.userId).human);
             if (!holder) continue;
@@ -483,6 +673,7 @@ class Explore {
             }
             await this.answerOffer(seat, offer, response, `${response} a property offer to ${offer.ticker}`);
         }
+        await this.handleMergers();
     }
 
     async answerOffer(seat, offer, response, label) {
@@ -526,18 +717,238 @@ class Explore {
         await boxes.first().check();
         const principal = Math.ceil(Number(me.debts[0].principal || 0));
         const limit = await bot.borrowingLimit(seat, 'refinanceLimit');
-        // The new loan must exceed the payoff and stay within the borrowing limit.
-        if (!limit || limit <= principal) return bot.closeModals(seat);
-        await seat.page.locator('#refinanceAmount').fill(String(Math.min(limit, principal + 100)));
+        let targetAmount = null;
+        if (this.wants('debt.refinance-paydown') && principal >= 40 && Number(me.cash) >= 30) {
+            targetAmount = Math.max(10, principal - 25);
+        } else if (limit && limit > principal) {
+            targetAmount = Math.min(limit, principal + 100);
+        }
+        if (!targetAmount) return bot.closeModals(seat);
+        await seat.page.locator('#refinanceAmount').fill(String(targetAmount));
         await bot.pickLoanTerm(seat, 'refinanceTerm');
         await bot.firstTime('refinance-form', [seat], 'refinance-form');
         await bot.act(seat, 'refinance debt', () => seat.page.locator('#process-debt-btn').click(), { allowRejection: true });
         await bot.closeModals(seat);
     }
 
+    // Corporations → Borrow for <ticker> shortcut into the Debt modal.
+    async borrowForCorpDesk(seat, me, state) {
+        const bot = this.bot;
+        const corp = state.corporations.find(c => this.runs(c, me));
+        if (!corp) return;
+        const modal = await this.openCorporations(seat, corp.id);
+        const btn = modal.locator(`[data-game-action="borrow-for-corporation"][data-corp-id="${corp.id}"]`).first();
+        if (!(await bot.usable(btn))) return bot.closeModals(seat);
+        await btn.click();
+        await seat.page.locator('#debtModal').waitFor({ state: 'visible' });
+        const issuerVal = await seat.page.locator('#debtIssuer').inputValue().catch(() => '');
+        if (issuerVal === `corporation:${corp.id}`) {
+            this.ctx.markUi('debt.corp-borrow-shortcut');
+        } else {
+            this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: `Borrow for ${corp.ticker} did not pre-select the corporation`, detail: `#debtIssuer value was "${issuerVal}"` });
+        }
+        const limit = await bot.borrowingLimit(seat);
+        if (limit && limit >= 20) {
+            await seat.page.locator('#loanAmount').fill(String(Math.min(limit, 80)));
+            await bot.pickLoanTerm(seat, 'loanTerm');
+            await bot.act(seat, `borrow for ${corp.ticker} via desk`, () => seat.page.locator('#process-debt-btn').click(), { allowRejection: true });
+        }
+        await bot.closeModals(seat);
+    }
+
+    // Manage corporate loans in Debt → Your loans: autopay, partial pay, payoff, and refinance (including pay-down).
+    async manageCorpDebt(seat, me, state) {
+        const bot = this.bot;
+        const corp = state.corporations.find(c => this.runs(c, me) && (c.debts || []).length > 0);
+        if (!corp) return;
+        if (!(await this.openDebt(seat, 'loans'))) return;
+        const row = seat.page.locator(`#loanList .loan-row[data-corp-id="${corp.id}"]`).first();
+        if (!(await row.count())) {
+            this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: 'Corporate loan missing from Debt › Your loans list', detail: `${corp.ticker} has ${corp.debts.length} loan(s)` });
+            return bot.closeModals(seat);
+        }
+        const balance = Number((await row.locator('.loan-balance').innerText().catch(() => '0')).replace(/[^\d.]/g, '')) || Number(corp.debts[0].principal || 0);
+        const corpCash = Number(corp.cash || 0);
+        if (this.wants('debt.corp-autopay')) {
+            const sel = row.locator('[data-loan-autopay]');
+            if (await bot.usable(sel)) {
+                const cur = await sel.inputValue();
+                const next = cur === 'interest_only' ? 'off' : 'interest_only';
+                await bot.act(seat, `set ${corp.ticker} loan autopay to ${next}`, () => sel.selectOption(next), { allowRejection: true });
+                return bot.closeModals(seat);
+            }
+        }
+        if (this.wants('debt.corp-pay') && corpCash >= 20 && balance >= 40) {
+            const amount = Math.max(5, Math.min(Math.floor(balance / 3), Math.floor(corpCash / 3)));
+            await row.locator('input[type="number"]').fill(String(amount));
+            await bot.act(seat, `pay part of ${corp.ticker} loan`, () => row.locator('[data-loan-pay]').click(), { allowRejection: true });
+            return bot.closeModals(seat);
+        }
+        if (this.wantsAny('debt.corp-refinance', 'debt.refinance-paydown')) {
+            const refBtn = row.locator('[data-loan-refinance]');
+            if (await bot.usable(refBtn)) {
+                await refBtn.click();
+                const limit = await bot.borrowingLimit(seat, 'refinanceLimit');
+                let targetAmount = null;
+                if (this.wants('debt.refinance-paydown') && balance >= 40 && corpCash >= 30) {
+                    targetAmount = Math.max(10, Math.floor(balance - 25));
+                } else if (limit && limit > Math.ceil(balance)) {
+                    targetAmount = Math.min(limit, Math.ceil(balance) + 40);
+                } else if (balance >= 40 && corpCash >= 25) {
+                    targetAmount = Math.max(10, Math.floor(balance - 20));
+                }
+                if (targetAmount) {
+                    await seat.page.locator('#refinanceAmount').fill(String(targetAmount));
+                    await bot.pickLoanTerm(seat, 'refinanceTerm');
+                    await bot.act(seat, `refinance ${corp.ticker} loan`, () => seat.page.locator('#process-debt-btn').click(), { allowRejection: true });
+                    return bot.closeModals(seat);
+                }
+            }
+        }
+        if (this.wants('debt.corp-payoff') && corpCash >= balance) {
+            const payoff = row.locator('[data-loan-payoff]');
+            if (await bot.usable(payoff)) {
+                await bot.act(seat, `pay off ${corp.ticker} loan`, () => payoff.click(), { allowRejection: true });
+                return bot.closeModals(seat);
+            }
+        }
+        await bot.closeModals(seat);
+    }
+
+    // Corporations → Add cash (#addCashToCorpModal): shares, cash gift, and over-cash refusal probe.
+    async addCashToCorp(seat, me, state) {
+        const bot = this.bot;
+        const corp = state.corporations.find(c => this.runs(c, me));
+        if (!corp) return;
+        const modal = await this.openCorporations(seat, corp.id);
+        const openBtn = modal.locator(`[data-game-action="open-add-cash-to-corporation"][data-corp-id="${corp.id}"]`);
+        if (!(await bot.usable(openBtn))) return bot.closeModals(seat);
+        await openBtn.click();
+        const addModal = seat.page.locator('#addCashToCorpModal');
+        await addModal.waitFor({ state: 'visible' });
+        const amountInput = seat.page.locator('#addCashToCorpAmount');
+        const submitBtn = seat.page.locator('#add-cash-to-corp-btn');
+
+        // Refusal probe: amount above player's cash must disable submit (or be refused by server).
+        if (this.wants('refuse.add-cash-over-cash')) {
+            await amountInput.fill(String(Math.floor(Number(me.cash || 0)) + 500));
+            if (!(await submitBtn.isEnabled())) {
+                this.ctx.log(`    ${seat.name}: probe: add cash over balance blocked by #addCashToCorpModal`);
+                this.ctx.markUi('refuse.add-cash-over-cash');
+            } else {
+                await bot.act(seat, 'probe: add more cash than I have to company', () => submitBtn.click(), { allowRejection: true, allowNoChange: true });
+            }
+        }
+
+        const wantGift = this.wants('desk.add-cash-gift') && (!this.wants('desk.add-cash-shares') || bot.chance(0.5));
+        const payAmount = Math.max(10, Math.min(80, Math.floor(Number(me.cash || 0) / 3)));
+        await amountInput.fill(String(payAmount));
+        const radio = seat.page.locator(`#addCashToCorpShares input[name="addCashToCorpReturn"][value="${wantGift ? 'gift' : 'shares'}"]`);
+        if (await radio.count() && await radio.isEnabled().catch(() => false)) {
+            await radio.check();
+        }
+        await bot.firstTime('add-cash-to-corp-modal', [seat], 'add-cash-to-corp-modal');
+        if (await submitBtn.isEnabled()) {
+            await bot.act(seat, `add $${payAmount} cash to ${corp.ticker} (${wantGift ? 'gift' : 'shares'})`, () => submitBtn.click(), { allowRejection: true });
+        }
+        await bot.closeModals(seat);
+    }
+
+    // Market › Send money to own company (#paymentReturn shares vs gift).
+    async addCashViaMarket(seat, me, state) {
+        const bot = this.bot;
+        const corp = state.corporations.find(c => this.runs(c, me));
+        if (!corp || Number(me.cash || 0) < 20) return;
+        await bot.marketTab(seat, 'payment');
+        const select = seat.page.locator('#paymentToPlayer');
+        const hasCorpOpt = await select.locator(`option[value="corp:${corp.id}"]`).count();
+        if (!hasCorpOpt) return bot.gameTab(seat);
+        await select.selectOption({ value: `corp:${corp.id}` });
+        await seat.page.locator('#paymentAmount').fill('20');
+        const wantGift = this.wants('desk.add-cash-gift');
+        const radio = seat.page.locator(`#paymentReturn input[name="paymentReturnChoice"][value="${wantGift ? 'gift' : 'shares'}"]`);
+        if (await radio.count() && await radio.isEnabled().catch(() => false)) {
+            await radio.check();
+        }
+        const res = await bot.act(seat, `send cash to ${corp.ticker} via Market`, () => seat.page.locator('#makePaymentBtn').click(), { allowRejection: true });
+        if (res.changed) this.ctx.markUi('desk.add-cash-market');
+        await bot.gameTab(seat);
+    }
+
+    // Exercise Recent events (and log-filter pills when present), Market Past transactions
+    // filter/pagination, and Board tab square focus clicks.
+    async inspectUiSurfaces(seat, state) {
+        const bot = this.bot;
+        const page = seat.page;
+        // 1. Recent events log & category filter pills
+        if (this.wants('ui.log-inspect')) {
+            await bot.closeModals(seat);
+            await page.locator('.nav-tab[data-section="log"]').click();
+            await page.locator('#log.section.active').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+            await sleep(300);
+            const filters = page.locator('[data-game-action="log-filter"]');
+            const filterCount = await filters.count();
+            if (filterCount > 1) {
+                await filters.nth(1).click().catch(() => {});
+                await sleep(150);
+                await filters.first().click().catch(() => {});
+                await sleep(150);
+            }
+            const logText = await page.locator('#full-game-log').innerText().catch(() => '');
+            if (logText.trim().length > 0) {
+                if (/\{"[a-zA-Z0-9_]+":|\bundefined\b|\bNaN\b/.test(logText)) {
+                    this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: 'Recent events log rendered raw JSON, undefined, or NaN', detail: logText.slice(0, 200) });
+                }
+                await bot.firstTime('recent-events', [seat], 'recent-events-log');
+                this.ctx.markUi('ui.log-inspect');
+            }
+            await bot.gameTab(seat);
+        }
+        // 2. Market › Past transactions filter & Show more pagination
+        if (this.wants('ui.past-trades-filter') && (state.marketOffers || []).some(o => o.status !== 'pending')) {
+            await bot.marketTab(seat, 'history');
+            await sleep(200);
+            const filter = page.locator('#pastTradesFilter');
+            if (await filter.count()) {
+                await filter.selectOption('all').catch(() => {});
+                await sleep(150);
+                const more = page.locator('[data-game-action="show-more-past-trades"]');
+                if (await bot.usable(more)) {
+                    await more.click().catch(() => {});
+                    await sleep(150);
+                }
+                await filter.selectOption('mine').catch(() => {});
+                await sleep(150);
+                await bot.firstTime('past-trades', [seat], 'market-past-transactions');
+                this.ctx.markUi('ui.past-trades-filter');
+            }
+            await bot.gameTab(seat);
+        }
+        // 3. Board tab square click & focus highlight
+        if (this.wants('ui.board-square-focus')) {
+            await bot.closeModals(seat);
+            await page.locator('.nav-tab[data-section="board"]').click();
+            await page.locator('#board.section.active').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+            await sleep(300);
+            const cell = page.locator('.board-cell[data-board-square="39"]').first();
+            if (await cell.count()) {
+                await cell.click().catch(() => {});
+                await sleep(200);
+                const focused = await page.locator('.board-cell[data-board-square="39"].is-focused').count();
+                const focusText = await page.locator('.board-focus').innerText().catch(() => '');
+                if (focused && /Boardwalk/i.test(focusText)) {
+                    this.ctx.markUi('ui.board-square-focus');
+                }
+                // Click again to reset focus back to current player.
+                await cell.click().catch(() => {});
+            }
+            await bot.gameTab(seat);
+        }
+    }
+
     async corporateDebt(seat, me, state) {
         const bot = this.bot;
-        const corp = state.corporations.find(c => c.chairmanId === me.userId && !c.insolvent);
+        const corp = state.corporations.find(c => c.chairmanId === me.userId && isOpenCorp(c));
         if (!corp || !(await this.openDebt(seat, 'issue'))) return;
         const issuer = seat.page.locator('#debtIssuer');
         const options = await issuer.locator('option').allInnerTexts();
@@ -563,7 +974,7 @@ class Explore {
 
     async changeChairman(seat, me, state) {
         const bot = this.bot;
-        const corp = state.corporations.find(c => !c.insolvent && this.holds(c, me) * 2 > c.totalShares);
+        const corp = state.corporations.find(c => isOpenCorp(c) && this.holds(c, me) * 2 > c.totalShares);
         if (!corp) return;
         const modal = await this.openCorporations(seat, corp.id, 'owners');
         const select = seat.page.locator(`#chairmanMajority-${corp.id}`);
@@ -582,7 +993,7 @@ class Explore {
     async proposeVote(seat, me, state) {
         const bot = this.bot;
         // A majority holder's own vote passes at once; a minority holder's stays open for support.
-        const open = state.corporations.filter(c => !c.insolvent && this.holds(c, me) > 0 && !(c.chairmanVotes || []).some(v => v.status === 'open'));
+        const open = state.corporations.filter(c => isOpenCorp(c) && this.holds(c, me) > 0 && !(c.chairmanVotes || []).some(v => v.status === 'open'));
         const corp = open.find(c => this.holds(c, me) * 2 <= Number(c.totalShares)) || open[0];
         if (!corp) return;
         const modal = await this.openCorporations(seat, corp.id, 'owners');
@@ -618,7 +1029,7 @@ class Explore {
     // Offer for a big enough stake that votes or a majority become possible.
     async buyStake(seat, me, state) {
         const bot = this.bot;
-        const corp = bot.pick(state.corporations.filter(c => !c.insolvent && (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0)));
+        const corp = bot.pick(state.corporations.filter(c => isOpenCorp(c) && (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0)));
         if (!corp) return;
         const want = this.wants('corp.majority-gained') ? Math.floor(Number(corp.totalShares) / 2) + 1 : Math.max(1, Math.floor(Number(corp.totalShares) / 3));
         await bot.buyShares(seat, corp, want);
@@ -704,7 +1115,7 @@ class Explore {
         if (this.wants('refuse.loan-over-limit')) probes.push('loan-over-limit');
         const built = state.properties.find(p => Number(p.houses) > 0 && state.players.some(pl => pl.userId === p.ownerId && !pl.bankrupt));
         if (this.wants('refuse.trade-built-group') && built && others.length) probes.push('built-group');
-        const heldCorp = (state.corporations || []).find(c => !c.insolvent && !Number(c.availableShares || 0) && (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0));
+        const heldCorp = (state.corporations || []).find(c => isOpenCorp(c) && !Number(c.availableShares || 0) && (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0));
         if (this.wants('refuse.force-buy-shares') && heldCorp) probes.push('force-buy');
         const probe = bot.pick(probes);
         if (!probe) return;
