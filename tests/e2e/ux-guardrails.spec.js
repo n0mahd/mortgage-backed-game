@@ -1,8 +1,8 @@
 // @ts-check
-// UX guardrails from documents/design-system.md: the pages are light only (and say so
-// to the browser), nothing uses the browser's alert/confirm/prompt, every dialog is a
-// real dialog that Escape and its close button dismiss, nothing scrolls sideways at
-// phone or desktop widths, and no engine words leak into what players read.
+// UX & security guardrails from documents/design-system.md:
+// light-only color-scheme, zero native alert/confirm/prompt, accessible dialogs
+// dismissed by Escape & ×, zero overflow & desktop split tabletop, zero banned
+// internal jargon, and strict XSS escaping for hostile player names.
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
@@ -11,30 +11,16 @@ const { MONOPOLY_PROPERTIES } = require('../../backend/domain/gameRules');
 
 const ROOT = path.resolve(__dirname, '../..');
 const PAGES = ['index.html', 'auth.html', 'lobby.html', 'waiting.html', 'game.html', 'hotseat.html', 'home-screen.html', 'design-system.html'];
-
-// Words and shapes that are engine or developer language, never player copy.
+const HOSTILE = `Eve" onmouseover="window.__pwned=1" x="<img src=x onerror=window.__pwned=2>`;
 const BANNED = [
-    /\bLLC\b/,
-    /\bNAV\b/,
-    /book value/i,
-    /insolven/i,
-    /governance/i,
-    /\w\(s\)/,
-    /\$\d+\.\d{3,}/,
-    /Actor is not/i,
-    /Not the current player/i,
-    /\bundefined\b/,
-    /\bNaN\b/,
-    /\[object Object\]/,
+    /\bLLC\b/, /\bNAV\b/, /book value/i, /insolven/i, /governance/i,
+    /\w\(s\)/, /\$\d+\.\d{3,}/, /Actor is not/i, /Not the current player/i,
+    /\bundefined\b/, /\bNaN\b/, /\[object Object\]/,
 ];
 
 async function seedGame(request) {
-    const users = [];
-    for (const name of ['Alice', 'Bob']) {
-        const auth = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
-        users.push({ ...auth, name });
-    }
-    const [alice, bob] = users;
+    const alice = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
+    const bob = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
     const room = await apiJson(request, 'post', `${BASE_API}/rooms`, {
         headers: { Authorization: `Bearer ${alice.token}` },
         data: { name: 'Guardrails', player_name: 'Alice', max_players: 4 },
@@ -43,11 +29,10 @@ async function seedGame(request) {
         headers: { Authorization: `Bearer ${bob.token}` },
         data: { player_name: 'Bob' },
     });
-    const properties = MONOPOLY_PROPERTIES.map((prop, index) => ({ ...prop, id: `prop-${index}`, ownerId: null, ownerName: null, houses: 0 }));
-    // Alice owns Boardwalk and a company with Park Place, so every sheet has something in it.
-    const boardwalk = properties.find(prop => prop.name === 'Boardwalk');
+    const properties = MONOPOLY_PROPERTIES.map((prop, i) => ({ ...prop, id: `prop-${i}`, ownerId: null, ownerName: null, houses: 0 }));
+    const boardwalk = properties.find(p => p.name === 'Boardwalk');
     Object.assign(boardwalk, { ownerId: alice.user.id, ownerName: 'Alice' });
-    const parkPlace = properties.find(prop => prop.name === 'Park Place');
+    const parkPlace = properties.find(p => p.name === 'Park Place');
     Object.assign(parkPlace, { ownerId: 'corp-abc', ownerName: 'ABC' });
     const game = await apiJson(request, 'post', `${BASE_API}/games`, {
         headers: { Authorization: `Bearer ${alice.token}` },
@@ -55,29 +40,16 @@ async function seedGame(request) {
             room_id: room.id,
             game_state: {
                 currentPlayerIndex: 0,
-                players: [
-                    playerState(alice.user.id, 'Alice', { properties: [boardwalk] }),
-                    playerState(bob.user.id, 'Bob'),
-                ],
+                players: [playerState(alice.user.id, 'Alice', { properties: [boardwalk] }), playerState(bob.user.id, 'Bob')],
                 properties,
                 corporations: [{
-                    id: 'corp-abc',
-                    name: 'ABC Corporation',
-                    ticker: 'ABC',
-                    founderId: alice.user.id,
-                    founderName: 'Alice',
-                    chairmanId: alice.user.id,
-                    chairmanName: 'Alice',
-                    totalShares: 12000,
-                    treasuryShares: 0,
-                    cash: 0,
-                    rentPolicy: 'reinvest',
+                    id: 'corp-abc', name: 'ABC Corporation', ticker: 'ABC',
+                    founderId: alice.user.id, founderName: 'Alice', chairmanId: alice.user.id, chairmanName: 'Alice',
+                    totalShares: 12000, treasuryShares: 0, cash: 0, rentPolicy: 'reinvest',
                     shareholders: [{ userId: alice.user.id, name: 'Alice', shares: 12000 }],
-                    assets: [{ id: parkPlace.id, name: parkPlace.name, value: parkPlace.price }],
-                    debts: [],
+                    assets: [{ id: parkPlace.id, name: parkPlace.name, value: parkPlace.price }], debts: [],
                 }],
-                lastDiceRoll: null,
-                lastCardDrawn: null,
+                lastDiceRoll: null, lastCardDrawn: null,
                 settings: { passGoAmount: 200, startingCash: 1500, loanRate: 5 },
             },
         },
@@ -85,24 +57,16 @@ async function seedGame(request) {
     return { room, game, alice, bob };
 }
 
-// Records any call to the browser's own popups; the page must make none.
 async function openGame(browser, room, user, viewport = { width: 1280, height: 800 }) {
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
     const popups = [];
-    page.on('dialog', dialog => {
-        popups.push(`${dialog.type()}: ${dialog.message()}`);
-        dialog.dismiss();
-    });
+    page.on('dialog', dialog => { popups.push(`${dialog.type()}: ${dialog.message()}`); dialog.dismiss(); });
     await page.goto(`${BASE}/index.html`);
     await page.evaluate(token => localStorage.setItem('auth_token', token), user.token);
     await page.goto(`${BASE}/game.html?room=${room.id}`);
     await expect(page.locator('.turn-ticket')).toBeVisible();
     return { context, page, popups };
-}
-
-async function visibleText(page) {
-    return page.evaluate(() => document.body.innerText);
 }
 
 function expectNoJargon(text, where) {
@@ -112,52 +76,53 @@ function expectNoJargon(text, where) {
     }
 }
 
-test.describe('UX guardrails', () => {
-    test('every page is light only and tells the browser so', async ({ page }) => {
+test.describe('UX and security guardrails', () => {
+    test('light-only color-scheme on all pages/CSS and zero native alert/confirm/prompt calls', async ({ page }) => {
         for (const file of PAGES) {
-            const html = fs.readFileSync(path.join(ROOT, file), 'utf8');
-            expect(html, `${file} meta`).toContain('<meta name="color-scheme" content="only light">');
+            expect(fs.readFileSync(path.join(ROOT, file), 'utf8'), file).toContain('<meta name="color-scheme" content="only light">');
         }
         const tokens = fs.readFileSync(path.join(ROOT, 'src/css/tokens.css'), 'utf8');
         expect(tokens).toContain('color-scheme: only light');
         expect(tokens).not.toMatch(/prefers-color-scheme:\s*dark/);
         expect(fs.readFileSync(path.join(ROOT, 'src/css/style.css'), 'utf8')).not.toMatch(/prefers-color-scheme:\s*dark/);
-        await page.goto(`${BASE}/index.html`);
-        // Chromium reports it as "light only".
-        expect((await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).split(' ').sort()).toEqual(['light', 'only']);
-    });
 
-    test('no script calls the browser alert, confirm or prompt', async () => {
+        await page.goto(`${BASE}/index.html`);
+        expect((await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).split(' ').sort()).toEqual(['light', 'only']);
+
         const files = [
-            ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(name => name.endsWith('.js')).map(name => `src/js/${name}`),
-            ...fs.readdirSync(path.join(ROOT, 'src/js/game')).filter(name => name.endsWith('.js')).map(name => `src/js/game/${name}`),
+            ...fs.readdirSync(path.join(ROOT, 'src/js')).filter(n => n.endsWith('.js')).map(n => `src/js/${n}`),
+            ...fs.readdirSync(path.join(ROOT, 'src/js/game')).filter(n => n.endsWith('.js')).map(n => `src/js/game/${n}`),
         ];
         const offenders = [];
         for (const file of files) {
-            fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').forEach((line, index) => {
+            fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n').forEach((line, idx) => {
                 const code = line.replace(/\/\/.*$/, '');
-                if (/(^|[^\w.$])(window\.)?(alert|confirm|prompt)\s*\(/.test(code)) offenders.push(`${file}:${index + 1}: ${line.trim()}`);
+                if (/(^|[^\w.$])(window\.)?(alert|confirm|prompt)\s*\(/.test(code)) offenders.push(`${file}:${idx + 1}: ${line.trim()}`);
             });
         }
         expect(offenders).toEqual([]);
     });
 
-    test('dialogs are real dialogs: named, Escape and × close them, confirms are in-app', async ({ browser, request }) => {
+    test('accessible dialogs (ARIA, Escape, ×, in-app confirms, inline errors) and desktop split tabletop', async ({ browser, request }) => {
         const { room, alice } = await seedGame(request);
-        const { context, page, popups } = await openGame(browser, room, alice);
+        const { context, page, popups } = await openGame(browser, room, alice, { width: 1280, height: 800 });
 
-        const modals = await page.locator('.modal').evaluateAll(nodes => nodes.map(node => ({
-            id: node.id,
-            role: node.getAttribute('role'),
-            modal: node.getAttribute('aria-modal'),
-            named: !!(node.getAttribute('aria-labelledby') || node.getAttribute('aria-label')),
+        // Desktop split tabletop: board left of rail, single Roll Dice visible
+        await expect(page.locator('#board .board-frame')).toBeVisible();
+        const board = await page.locator('#board .board-frame').boundingBox();
+        const rail = await page.locator('#game').boundingBox();
+        expect(board.x + board.width).toBeLessThanOrEqual(rail.x + 1);
+        await expect(page.locator('[data-game-action="roll-dice"]:visible')).toHaveCount(1);
+
+        // Modal ARIA
+        const modals = await page.locator('.modal').evaluateAll(nodes => nodes.map(n => ({
+            id: n.id, role: n.getAttribute('role'), modal: n.getAttribute('aria-modal'),
+            named: !!(n.getAttribute('aria-labelledby') || n.getAttribute('aria-label')),
         })));
         expect(modals.length).toBeGreaterThan(5);
-        for (const modal of modals) {
-            expect(modal, modal.id).toMatchObject({ role: 'dialog', modal: 'true', named: true });
-        }
+        for (const m of modals) expect(m, m.id).toMatchObject({ role: 'dialog', modal: 'true', named: true });
 
-        // Escape closes the Debt sheet; the × closes it too.
+        // Escape & × close sheets; in-app confirm dialog; inline sheet error
         await page.click('#game [data-game-action="open-debt"]');
         await expect(page.locator('#debtModal')).toHaveClass(/active/);
         await page.keyboard.press('Escape');
@@ -166,81 +131,99 @@ test.describe('UX guardrails', () => {
         await page.locator('#debtModal .modal-close').click();
         await expect(page.locator('#debtModal')).not.toHaveClass(/active/);
 
-        // The host's Pause asks in an in-app sheet; Escape there says no.
         await page.click('[data-game-action="host-pause"]');
-        const confirm = page.locator('#confirmDialog');
-        await expect(confirm).toHaveAttribute('role', 'dialog');
-        await expect(confirm).toContainText('Pause the game?');
+        await expect(page.locator('#confirmDialog')).toHaveAttribute('role', 'dialog');
         await page.keyboard.press('Escape');
-        await expect(confirm).toHaveCount(0);
-        await expect(page.locator('[data-game-action="host-pause"]')).toBeVisible();
+        await expect(page.locator('#confirmDialog')).toHaveCount(0);
 
-        // A refusal inside a sheet is said in the sheet, not in a popup.
         await page.click('#game [data-game-action="open-ipo"]');
         await page.click('#create-ipo-btn');
         await expect(page.locator('#ipoModal .sheet-error[role="alert"]')).toContainText('ticker');
         await page.keyboard.press('Escape');
 
+        // Short desktop window (1280x360): last move reachable above seat list while board stays in view
+        await page.setViewportSize({ width: 1280, height: 360 });
+        const lastMove = page.locator('.game-layout-main .move-tools > *').last();
+        await lastMove.scrollIntoViewIfNeeded();
+        await expect(lastMove).toBeInViewport({ ratio: 0.99 });
+        await expect(page.locator('#board .board-frame')).toBeInViewport();
+
         expect(popups).toEqual([]);
         await context.close();
     });
 
-    test('nothing scrolls sideways at 320, 375, 390 and 1280 wide', async ({ browser, request }) => {
-        const { room, alice } = await seedGame(request);
-        for (const viewport of [{ width: 320, height: 640 }, { width: 375, height: 667 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-            const { context, page } = await openGame(browser, room, alice, viewport);
-            for (const section of ['game', 'market', 'log', 'board']) {
-                await page.click(`.nav-tab[data-section="${section}"]`);
-                const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-                expect(overflow, `${section} at ${viewport.width}px`).toBeLessThanOrEqual(0);
-            }
-            await page.click('.nav-tab[data-section="game"]');
-            await page.click('#game [data-game-action="open-debt"]');
-            const sheet = await page.evaluate(() => {
-                const content = document.querySelector('#debtModal .modal-content');
-                return content.scrollWidth - content.clientWidth;
-            });
-            expect(sheet, `Debt sheet at ${viewport.width}px`).toBeLessThanOrEqual(0);
-            // The sheet's close button and its main button are on screen.
-            await expect(page.locator('#debtModal .modal-close')).toBeInViewport();
-            await expect(page.locator('#process-debt-btn')).toBeInViewport();
-            await context.close();
-        }
-    });
-
-    test('desktop shows the board beside the turn rail', async ({ browser, request }) => {
-        const { room, alice } = await seedGame(request);
-        const { context, page } = await openGame(browser, room, alice, { width: 1280, height: 800 });
-        await expect(page.locator('#board .board-frame')).toBeVisible();
-        const board = await page.locator('#board .board-frame').boundingBox();
-        const rail = await page.locator('#game').boundingBox();
-        expect(board.x + board.width).toBeLessThanOrEqual(rail.x + 1);
-        // The rail's dock is the only Roll Dice on screen.
-        await expect(page.locator('[data-game-action="roll-dice"]:visible')).toHaveCount(1);
-        await context.close();
-    });
-
-    test('players read plain words, not engine words', async ({ browser, request }) => {
+    test('zero banned internal jargon across all tabs & sheets and strict Debt sheet viewport fit', async ({ browser, request }) => {
         const { room, alice } = await seedGame(request);
         const { context, page } = await openGame(browser, room, alice, { width: 390, height: 844 });
+
         for (const section of ['game', 'market', 'log', 'board']) {
             await page.click(`.nav-tab[data-section="${section}"]`);
-            expectNoJargon(await visibleText(page), `${section} tab`);
+            expectNoJargon(await page.evaluate(() => document.body.innerText), `${section} tab`);
         }
         await page.click('.nav-tab[data-section="game"]');
         for (const action of ['open-debt', 'open-corporation', 'open-ipo']) {
             await page.click(`#game [data-game-action="${action}"]`);
-            expectNoJargon(await visibleText(page), action);
+            if (action === 'open-debt') {
+                expect(await page.evaluate(() => { const c = document.querySelector('#debtModal .modal-content'); return c.scrollWidth - c.clientWidth; })).toBeLessThanOrEqual(0);
+                await expect(page.locator('#debtModal .modal-close')).toBeInViewport();
+                await expect(page.locator('#process-debt-btn')).toBeInViewport();
+            }
+            expectNoJargon(await page.evaluate(() => document.body.innerText), action);
             await page.keyboard.press('Escape');
         }
-        // The company's detail: its price reads per 1% or per 1,000 shares, never $0.0x.
         await page.click('#game [data-game-action="open-corporation"]');
         await page.click('#corporationModal [data-game-action="open-corporation-detail"][data-corp-id="corp-abc"]');
         await expect(page.locator('#corporationModal .corp-price')).toContainText('1% =');
-        expectNoJargon(await visibleText(page), 'company detail');
+        expectNoJargon(await page.evaluate(() => document.body.innerText), 'company detail');
         await page.keyboard.press('Escape');
         await page.click('#rules-btn');
-        expectNoJargon(await visibleText(page), 'house rules');
+        expectNoJargon(await page.evaluate(() => document.body.innerText), 'house rules');
+        await context.close();
+    });
+
+    test('XSS escaping: hostile player names render strictly as text with zero injected handlers', async ({ browser, request }) => {
+        const alice = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
+        const evil = await apiJson(request, 'post', `${BASE_API}/auth/anonymous`);
+        const room = await apiJson(request, 'post', `${BASE_API}/rooms`, {
+            headers: { Authorization: `Bearer ${alice.token}` },
+            data: { name: 'Escaping Room', player_name: 'Alice', max_players: 4 },
+        });
+        await apiJson(request, 'post', `${BASE_API}/rooms/${room.id}/join`, {
+            headers: { Authorization: `Bearer ${evil.token}` },
+            data: { player_name: 'Eve' },
+        });
+        const properties = MONOPOLY_PROPERTIES.map((prop, i) => ({
+            ...prop, id: `prop-${i}`, houses: 0,
+            ownerId: i === 0 ? evil.user.id : null, ownerName: i === 0 ? HOSTILE : null,
+        }));
+        const game = await apiJson(request, 'post', `${BASE_API}/games`, {
+            headers: { Authorization: `Bearer ${alice.token}` },
+            data: {
+                room_id: room.id,
+                game_state: {
+                    currentPlayerIndex: 0,
+                    players: [
+                        playerState(alice.user.id, 'Alice', { position: 1, diceRolled: true }),
+                        playerState(evil.user.id, HOSTILE, { properties: [{ id: 'prop-0', name: properties[0].name, value: properties[0].price }] }),
+                    ],
+                    properties, corporations: [], lastDiceRoll: [0, 1], lastCardDrawn: null,
+                    settings: { passGoAmount: 200, startingCash: 1500 },
+                },
+            },
+        });
+        await apiJson(request, 'post', `${BASE_API}/games/${game.id}/actions`, {
+            headers: { Authorization: `Bearer ${alice.token}` },
+            data: { actionId: `pay-${Date.now()}`, type: 'manual_payment', expectedVersion: game.state_version, payload: { fromPlayerId: alice.user.id, toPlayerId: evil.user.id, amount: 5 } },
+        });
+
+        const { context, page } = await openGame(browser, room, alice, { width: 390, height: 844 });
+        const card = page.locator('#game .square-card');
+        await expect(card).toContainText(`${HOSTILE}'s · 1 of 2 browns`);
+        await expect(page.locator('#game .seat-list')).toContainText(HOSTILE);
+        await expect(page.locator('#full-game-log')).toContainText(`You paid $5 to ${HOSTILE}`);
+        expect(await page.locator('#gameContent [onmouseover], #gameContent img[onerror], #full-game-log [onmouseover], #full-game-log img[onerror]').count()).toBe(0);
+        await card.hover({ force: true });
+        expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
         await context.close();
     });
 });

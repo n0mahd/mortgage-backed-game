@@ -1,28 +1,20 @@
 'use strict';
 
+// Socket.IO realtime: connection auth, join_room acks & isolation, multi-client
+// broadcasts, game:state_update, and single room:status_change on game end.
+
 process.env.DB_PATH = ':memory:';
 process.env.JWT_SECRET = 'test-secret';
 
 const request = require('supertest');
 const { io: ioClient } = require('socket.io-client');
-const {
-    buildGameState,
-    createRoomFixture,
-    createUserFixture,
-    resetTestDb,
-} = require('../helpers/fixtures');
+const { buildGameState, createRoomFixture, createUserFixture, resetTestDb } = require('../helpers/fixtures');
 
-let app, server, io, db;
-let serverPort;
+let app, server, io, db, serverPort;
 
 beforeAll((done) => {
-    const srv = require('../../server');
-    app = srv.app;
-    server = srv.server;
-    io = srv.io;
+    ({ app, server, io } = require('../../server'));
     db = require('../../db');
-
-    // Start on a random port for isolation
     server.listen(0, () => {
         serverPort = server.address().port;
         done();
@@ -34,15 +26,10 @@ afterAll((done) => {
     server.close(done);
 });
 
-beforeEach(() => {
-    resetTestDb(db);
-});
+beforeEach(() => resetTestDb(db));
 
 function makeClient(token) {
-    const opts = {
-        transports: ['websocket'],
-        forceNew: true,
-    };
+    const opts = { transports: ['websocket'], forceNew: true };
     if (token) opts.auth = { token };
     return ioClient(`http://127.0.0.1:${serverPort}`, opts);
 }
@@ -56,274 +43,121 @@ function waitForConnect(client) {
     });
 }
 
+function joinRoom(client, roomId) {
+    return new Promise(resolve => client.emit('join_room', roomId, resolve));
+}
+
 function waitForEvent(client, event, timeout = 3000) {
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`Timeout waiting for ${event}`)), timeout);
-        client.once(event, (data) => {
-            clearTimeout(timer);
-            resolve(data);
-        });
+        client.once(event, data => { clearTimeout(timer); resolve(data); });
     });
 }
 
-// ---------------------------------------------------------------------------
-// Connection tests
-// ---------------------------------------------------------------------------
-describe('Socket.io Connection', () => {
-    test('client connects with valid token, socket.connected = true', async () => {
-        const { token } = createUserFixture(db);
-        const client = makeClient(token);
+describe('Socket.IO realtime', () => {
+    test('authenticates valid/observer sockets, rejects invalid JWT, and enforces join_room membership', async () => {
+        const { id: u1, token: t1 } = createUserFixture(db);
+        const { token: outsider } = createUserFixture(db);
+        const room = createRoomFixture(db, u1, { inviteCode: 'SCKT01', maxPlayers: 4 });
 
-        await waitForConnect(client);
-        expect(client.connected).toBe(true);
-        client.disconnect();
+        const [valid, obs, outSock] = [makeClient(t1), makeClient(null), makeClient(outsider)];
+        await Promise.all([waitForConnect(valid), waitForConnect(obs), waitForConnect(outSock)]);
+        expect(await joinRoom(valid, room.id)).toEqual({ ok: true });
+        expect(await joinRoom(obs, room.id)).toMatchObject({ ok: false });
+        expect(await joinRoom(outSock, room.id)).toMatchObject({ ok: false });
+
+        valid.emit('leave_room', room.id);
+        expect(valid.connected).toBe(true);
+        [valid, obs, outSock].forEach(c => c.disconnect());
+
+        const bad = makeClient('invalid-jwt-token');
+        await expect(waitForConnect(bad)).rejects.toThrow();
+        bad.disconnect();
     });
 
-    test('client connects without token (observer)', async () => {
-        const client = makeClient(null);
-        await waitForConnect(client);
-        expect(client.connected).toBe(true);
-        client.disconnect();
+    test('two clients in same room receive broadcasts; another room is isolated', async () => {
+        const u1 = createUserFixture(db);
+        const u2 = createUserFixture(db);
+        const u3 = createUserFixture(db);
+        const uOther = createUserFixture(db);
+        const roomA = createRoomFixture(db, u1.id, { inviteCode: 'ROOMA1', maxPlayers: 4 });
+        const roomB = createRoomFixture(db, uOther.id, { inviteCode: 'ROOMB1', maxPlayers: 4 });
+        await request(app).post(`/api/rooms/${roomA.id}/join`).set('Authorization', `Bearer ${u2.token}`).send({ player_name: 'P2' }).expect(200);
+
+        const [c1, c2, cOther] = [makeClient(u1.token), makeClient(u2.token), makeClient(uOther.token)];
+        await Promise.all([waitForConnect(c1), waitForConnect(c2), waitForConnect(cOther)]);
+        await Promise.all([joinRoom(c1, roomA.id), joinRoom(c2, roomA.id), joinRoom(cOther, roomB.id)]);
+
+        let leaked = false;
+        cOther.on('room:member_change', () => { leaked = true; });
+        const p1 = waitForEvent(c1, 'room:member_change');
+        const p2 = waitForEvent(c2, 'room:member_change');
+
+        await request(app).post(`/api/rooms/${roomA.id}/join`).set('Authorization', `Bearer ${u3.token}`).send({ player_name: 'P3' }).expect(200);
+        const [ev1, ev2] = await Promise.all([p1, p2]);
+        expect(ev1.room_members).toHaveLength(3);
+        expect(ev2.room_members).toHaveLength(3);
+        // Round-trip barrier on cOther ensures any errant event would have arrived.
+        await joinRoom(cOther, roomB.id);
+        expect(leaked).toBe(false);
+        [c1, c2, cOther].forEach(c => c.disconnect());
     });
 
-    test('client with invalid token is rejected', async () => {
-        const client = makeClient('invalid-jwt-token');
-        await expect(waitForConnect(client)).rejects.toThrow();
-        client.disconnect();
-    });
+    test('game action broadcasts game:state_update only to its own room', async () => {
+        const u1 = createUserFixture(db);
+        const u2 = createUserFixture(db);
+        const room1 = createRoomFixture(db, u1.id, { inviteCode: 'GUPD01', maxPlayers: 4 });
+        const room2 = createRoomFixture(db, u2.id, { inviteCode: 'GUPD02', maxPlayers: 4 });
+        const gs = buildGameState(['Alice', 'Bob']);
+        gs.players[0].userId = u1.id;
+        gs.players[1].userId = u2.id;
+        gs.players[0].diceRolled = true;
+        const gameId = (await request(app).post('/api/games').set('Authorization', `Bearer ${u1.token}`).send({ room_id: room1.id, game_state: gs }).expect(200)).body.id;
 
-    test('multiple clients can connect simultaneously', async () => {
-        const clients = [makeClient(null), makeClient(null), makeClient(null)];
-        await Promise.all(clients.map(waitForConnect));
-        expect(clients.every(c => c.connected)).toBe(true);
-        clients.forEach(c => c.disconnect());
-    });
-});
-
-// ---------------------------------------------------------------------------
-// Room channel (join_room / leave_room)
-// ---------------------------------------------------------------------------
-describe('Room channel', () => {
-    test('after join_room, client is in room socket channel', async () => {
-        const { id: uid, token } = createUserFixture(db);
-        const room = createRoomFixture(db, uid, { inviteCode: 'SCKT01', maxPlayers: 4 });
-
-        const client = makeClient(token);
-        await waitForConnect(client);
-
-        // join_room is a fire-and-forget — just verify it doesn't throw
-        client.emit('join_room', room.id);
-        await new Promise(r => setTimeout(r, 100));
-
-        expect(client.connected).toBe(true);
-        client.disconnect();
-    });
-
-    test('client can leave_room channel', async () => {
-        const { id: uid, token } = createUserFixture(db);
-        const room = createRoomFixture(db, uid, { inviteCode: 'SCKT02' });
-
-        const client = makeClient(token);
-        await waitForConnect(client);
-
-        client.emit('join_room', room.id);
-        await new Promise(r => setTimeout(r, 100));
-        client.emit('leave_room', room.id);
-        await new Promise(r => setTimeout(r, 100));
-
-        expect(client.connected).toBe(true);
-        client.disconnect();
-    });
-
-    test('client in room A does not receive broadcasts for room B', async () => {
-        const { id: uid1, token: t1 } = createUserFixture(db);
-        const { id: uid2, token: t2 } = createUserFixture(db);
-        const { id: uid3, token: t3 } = createUserFixture(db);
-
-        const roomA = createRoomFixture(db, uid1, { inviteCode: 'ROOMA1', maxPlayers: 4 });
-        const roomB = createRoomFixture(db, uid2, { inviteCode: 'ROOMB1', maxPlayers: 4 });
-
-        const clientA = makeClient(t1);
-        await waitForConnect(clientA);
-        clientA.emit('join_room', roomA.id);
-        await new Promise(r => setTimeout(r, 100));
-
-        let receivedForRoomA = false;
-        clientA.on('room:member_change', () => { receivedForRoomA = true; });
-
-        // Trigger event in room B
-        await request(app)
-            .post(`/api/rooms/${roomB.id}/join`)
-            .set('Authorization', `Bearer ${t3}`)
-            .send({ player_name: 'Intruder' });
-
-        await new Promise(r => setTimeout(r, 300));
-        expect(receivedForRoomA).toBe(false);
-
-        clientA.disconnect();
-    });
-
-    test('two clients in same room both receive the same broadcast (if emitted)', async () => {
-        const { id: uid1, token: t1 } = createUserFixture(db);
-        const { id: uid2, token: t2 } = createUserFixture(db);
-        const { id: uid3, token: t3 } = createUserFixture(db);
-
-        const room = createRoomFixture(db, uid1, { inviteCode: 'BOTH01', maxPlayers: 4 });
-
-        const joinRes = await request(app)
-            .post(`/api/rooms/${room.id}/join`)
-            .set('Authorization', `Bearer ${t2}`)
-            .send({ player_name: 'Player2' });
-        expect(joinRes.status).toBe(200);
-
-        const c1 = makeClient(t1);
-        const c2 = makeClient(t2);
+        const [c1, c2] = [makeClient(u1.token), makeClient(u2.token)];
         await Promise.all([waitForConnect(c1), waitForConnect(c2)]);
+        await Promise.all([joinRoom(c1, room1.id), joinRoom(c2, room2.id)]);
 
-        c1.emit('join_room', room.id);
-        c2.emit('join_room', room.id);
-        await new Promise(r => setTimeout(r, 100));
+        let leaked = false;
+        c2.on('game:state_update', () => { leaked = true; });
+        const updateP = waitForEvent(c1, 'game:state_update');
 
-        const payloads1 = [];
-        const payloads2 = [];
-        c1.on('room:member_change', d => payloads1.push(d));
-        c2.on('room:member_change', d => payloads2.push(d));
-
-        // Join uid3 to trigger broadcast
-        await request(app)
-            .post(`/api/rooms/${room.id}/join`)
-            .set('Authorization', `Bearer ${t3}`)
-            .send({ player_name: 'Player3' });
-
-        await new Promise(r => setTimeout(r, 500));
-
-        // If any broadcasts fired, both clients should have received equal count
-        if (payloads1.length > 0 || payloads2.length > 0) {
-            expect(payloads1.length).toBe(payloads2.length);
-        }
-
-        c1.disconnect();
-        c2.disconnect();
-    });
-});
-
-// ---------------------------------------------------------------------------
-// game:state_update broadcasts
-// ---------------------------------------------------------------------------
-describe('game:state_update broadcasts', () => {
-    test('POST /api/games/:id/actions updates DB and triggers game:state_update if subscribed', async () => {
-        const { id: uid1, token: t1 } = createUserFixture(db);
-        const { id: uid2, token: t2 } = createUserFixture(db);
-
-        const room = createRoomFixture(db, uid1, { inviteCode: 'GUPD01', maxPlayers: 4 });
-        const gs = buildGameState(['Alice', 'Bob']);
-        gs.players[0].userId = uid1;
-        gs.players[1].userId = uid2;
-        gs.players[0].diceRolled = true;
-
-        // Create game
-        const createRes = await request(app)
-            .post('/api/games')
-            .set('Authorization', `Bearer ${t1}`)
-            .send({ room_id: room.id, game_state: gs });
-        const gameId = createRes.body.id;
-
-        // Subscribe client to the room channel
-        const client = makeClient(t1);
-        await waitForConnect(client);
-        client.emit('join_room', room.id);
-        await new Promise(r => setTimeout(r, 100));
-
-        let receivedUpdate = false;
-        client.on('game:state_update', () => { receivedUpdate = true; });
-
-        const updatedGs = { ...gs, currentPlayerIndex: 1 };
-        await request(app)
-            .post(`/api/games/${gameId}/actions`)
-            .set('Authorization', `Bearer ${t1}`)
-            .send({ actionId: 'socket-action-1', type: 'end_turn', payload: {}, expectedVersion: 0 });
-
-        await new Promise(r => setTimeout(r, 500));
-
-        // Verify DB was updated regardless of broadcast
-        const game = db.prepare(`SELECT game_state FROM games WHERE id = ?`).get(gameId);
-        const saved = JSON.parse(game.game_state);
-        expect(saved.currentPlayerIndex).toBe(1);
-
-        client.disconnect();
+        await request(app).post(`/api/games/${gameId}/actions`).set('Authorization', `Bearer ${u1.token}`)
+            .send({ actionId: 'sock-act-1', type: 'end_turn', payload: {}, expectedVersion: 0 }).expect(200);
+        const update = await updateP;
+        expect(update.game_state.currentPlayerIndex).toBe(1);
+        await joinRoom(c2, room2.id);
+        expect(leaked).toBe(false);
+        [c1, c2].forEach(c => c.disconnect());
     });
 
-    test('client in different room does not receive game update', async () => {
-        const { id: uid1, token: t1 } = createUserFixture(db);
-        const { id: uid2, token: t2 } = createUserFixture(db);
-
-        const room1 = createRoomFixture(db, uid1, { inviteCode: 'GUPD02', maxPlayers: 4 });
-        const room2 = createRoomFixture(db, uid2, { inviteCode: 'GUPD03', maxPlayers: 4 });
-
+    test('ending the game emits room:status_change completed once', async () => {
+        const host = createUserFixture(db);
+        const bob = createUserFixture(db);
+        const room = createRoomFixture(db, host.id, { inviteCode: 'ENDS01', maxPlayers: 4 });
+        await request(app).post(`/api/rooms/${room.id}/join`).set('Authorization', `Bearer ${bob.token}`).send({ player_name: 'Bob' }).expect(200);
         const gs = buildGameState(['Alice', 'Bob']);
-        gs.players[0].userId = uid1;
-        gs.players[1].userId = uid2;
-        gs.players[0].diceRolled = true;
-        const createRes = await request(app)
-            .post('/api/games')
-            .set('Authorization', `Bearer ${t1}`)
-            .send({ room_id: room1.id, game_state: gs });
-        const gameId = createRes.body.id;
+        gs.players[0].userId = host.id;
+        gs.players[1].userId = bob.id;
+        const started = await request(app).post('/api/games').set('Authorization', `Bearer ${host.token}`).send({ room_id: room.id, game_state: gs }).expect(200);
 
-        // Client subscribed to room2, not room1
-        const client = makeClient(t2);
+        const client = makeClient(bob.token);
         await waitForConnect(client);
-        client.emit('join_room', room2.id);
-        await new Promise(r => setTimeout(r, 100));
-
-        let receivedUpdate = false;
-        client.on('game:state_update', () => { receivedUpdate = true; });
-
-        await request(app)
-            .post(`/api/games/${gameId}/actions`)
-            .set('Authorization', `Bearer ${t1}`)
-            .send({ actionId: 'socket-action-2', type: 'end_turn', payload: {}, expectedVersion: 0 });
-
-        await new Promise(r => setTimeout(r, 500));
-        expect(receivedUpdate).toBe(false);
-
-        client.disconnect();
-    });
-});
-
-// ---------------------------------------------------------------------------
-// room:status_change when a game ends (My games and the waiting room follow it)
-// ---------------------------------------------------------------------------
-describe('room:status_change on game end', () => {
-    test('ending the game tells the room it is completed, once', async () => {
-        const { id: hostId, token: hostToken } = createUserFixture(db);
-        const { id: bobId, token: bobToken } = createUserFixture(db);
-        const room = createRoomFixture(db, hostId, { inviteCode: 'ENDS01', maxPlayers: 4 });
-        await request(app).post(`/api/rooms/${room.id}/join`).set('Authorization', `Bearer ${bobToken}`).send({ player_name: 'Bob' });
-        const gs = buildGameState(['Alice', 'Bob']);
-        gs.players[0].userId = hostId;
-        gs.players[1].userId = bobId;
-        const started = await request(app).post('/api/games').set('Authorization', `Bearer ${hostToken}`).send({ room_id: room.id, game_state: gs });
-        expect(started.status).toBe(200);
-
-        const client = makeClient(bobToken);
-        await waitForConnect(client);
-        await new Promise(resolve => client.emit('join_room', room.id, resolve));
+        await joinRoom(client, room.id);
         const statuses = [];
+        const firstStatus = waitForEvent(client, 'room:status_change');
         client.on('room:status_change', payload => statuses.push(payload));
 
-        const end = (actionId, expectedVersion) => request(app)
-            .post(`/api/games/${started.body.id}/actions`)
-            .set('Authorization', `Bearer ${hostToken}`)
-            .send({ actionId, type: 'host_end_game', payload: {}, expectedVersion });
-        const first = await end('end-1', started.body.state_version);
-        expect(first.status).toBe(200);
+        const end = (actionId, expectedVersion) => request(app).post(`/api/games/${started.body.id}/actions`)
+            .set('Authorization', `Bearer ${host.token}`).send({ actionId, type: 'host_end_game', payload: {}, expectedVersion });
+        const first = await end('end-1', started.body.state_version).expect(200);
         await end('end-2', first.body.game.state_version);
-        await new Promise(r => setTimeout(r, 300));
+        await firstStatus;
+        await joinRoom(client, room.id); // barrier
 
         expect(statuses).toHaveLength(1);
         expect(statuses[0]).toMatchObject({ id: room.id, status: 'completed' });
-        expect(statuses[0].room_members.map(member => member.player_name)).toContain('Bob');
+        expect(statuses[0].room_members.map(m => m.player_name)).toContain('Bob');
         client.disconnect();
     });
 });

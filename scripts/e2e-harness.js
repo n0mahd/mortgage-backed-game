@@ -173,7 +173,10 @@ function startWebServer({ webPort, apiPort }) {
 
 function runPlaywright(args, env) {
     return new Promise(resolve => {
-        const child = spawn('npx', ['playwright', 'test', ...args], {
+        const localBin = path.join(ROOT, 'node_modules', '.bin', 'playwright');
+        const cmd = fs.existsSync(localBin) ? localBin : 'npx';
+        const cmdArgs = cmd === localBin ? ['test', ...args] : ['playwright', 'test', ...args];
+        const child = spawn(cmd, cmdArgs, {
             cwd: ROOT,
             env: { ...process.env, ...env },
             stdio: 'inherit',
@@ -189,7 +192,7 @@ async function waitForHealth(port) {
             const health = await httpGetJson(`http://127.0.0.1:${port}/api/health`);
             if (health && health.ok) return;
         } catch {}
-        await delay(250);
+        await delay(50);
     }
     throw new Error(`Backend on ${port} did not become healthy in time.`);
 }
@@ -245,6 +248,15 @@ function prefixOutput(stream, prefix) {
 
 function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+if (require.main === module) {
+    runE2E({
+        name: 'E2E',
+        dbFile: 'playwright-e2e.db',
+        jwtSecret: 'playwright-e2e-secret',
+        backendEnv: { RATE_LIMIT_ENABLED: 'false' },
+    });
 }
 
 module.exports = { runE2E };
