@@ -2,10 +2,17 @@
  * fixtures.js — shared test data factories.
  */
 
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const jwt = require('jsonwebtoken');
 
 const TEST_JWT_SECRET = 'test-secret';
+// Pre-computed valid scrypt hash for 'password123' (fast N=1024 for non-scrypt-cost fixtures).
+const FAST_PASSWORD_HASH = (() => {
+    const salt = Buffer.from('0123456789abcdef0123456789abcdef', 'hex');
+    const hash = crypto.scryptSync('password123', salt, 32, { N: 1024, r: 8, p: 1 });
+    return `scrypt$1024$8$1$${salt.toString('base64')}$${hash.toString('base64')}`;
+})();
 
 function resetTestDb(db) {
     db.exec(`
@@ -46,6 +53,17 @@ function createUserFixture(db, opts = {}) {
 
     const token = signToken(id);
     return { id, email: isAnonymous ? null : email, token };
+}
+
+function createAccountFixture(db, username, opts = {}) {
+    const id = uuidv4();
+    const email = opts.email || null;
+    const passwordHash = opts.passwordHash || FAST_PASSWORD_HASH;
+    db.prepare(`
+        INSERT INTO users (id, email, username, username_key, password_hash, is_anonymous)
+        VALUES (?, ?, ?, ?, ?, 0)
+    `).run(id, email, username, username.toLowerCase(), passwordHash);
+    return { id, username, email, token: signToken(id) };
 }
 
 /**
@@ -173,6 +191,7 @@ module.exports = {
     resetTestDb,
     addRoomMemberFixture,
     createUserFixture,
+    createAccountFixture,
     createRoomFixture,
     createGameFixture,
     createOtpFixture,
