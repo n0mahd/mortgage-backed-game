@@ -14,6 +14,7 @@ const path = require('path');
 const { snapshotInPage, formatView } = require('./view');
 const { contextOptions, watchPage } = require('./table');
 const { readLoginCode } = require('./mail-sink');
+const { uxAuditPage } = require('./uxAudit');
 
 const PASSWORD = 'journey-pass-2026';
 const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1';
@@ -191,6 +192,19 @@ class Journey {
         const file = path.join(this.dir, `${base}.png`);
         try {
             fs.mkdirSync(this.dir, { recursive: true });
+            // Wait for any open modal fade/animation to settle before capturing.
+            await p.page.evaluate(async () => {
+                const modal = document.querySelector('.modal.active');
+                if (!modal) return;
+                const anims = typeof modal.getAnimations === 'function' ? modal.getAnimations({ subtree: true }) : [];
+                if (anims.length) {
+                    await Promise.race([
+                        Promise.all(anims.map(a => a.finished.catch(() => {}))),
+                        new Promise(r => setTimeout(r, 350)),
+                    ]);
+                }
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            }).catch(() => {});
             await p.page.screenshot({ path: file, fullPage: true });
             const snap = await p.page.evaluate(snapshotInPage, { maxTextChars: 4000 });
             fs.writeFileSync(file.replace(/\.png$/, '.txt'), formatView(p, snap));
@@ -403,6 +417,7 @@ class Journey {
         }
         if (original) await p.page.setViewportSize(original);
         await sleep(150);
+        await uxAuditPage(this.ctx, p.page, `${this.def.id}: ${label}`, { seat: p });
     }
 }
 
@@ -965,6 +980,39 @@ const JOURNEYS = [
         },
     },
     {
+        id: 'accounts.password-change-signout', group: 'Accounts', label: 'Change an existing password, sign out, refuse old password and sign back in with the new one',
+        async run(j) {
+            const p = await j.person('Pat', { device: 'phone' });
+            const username = await register(j, p, { prefix: 'pwc' });
+            const id = p.userId;
+            const newPass = 'updated-pass-2026';
+
+            j.say('wrong current password is refused');
+            const bad = await j.apiAs(p, 'POST', '/auth/password', { current_password: 'wrong-password', password: newPass });
+            if (bad.ok || bad.status < 400) j.fail(`POST /auth/password accepted wrong current_password: ${JSON.stringify(bad)}`);
+
+            j.say('change password with the right current password');
+            const changed = await j.apiAs(p, 'POST', '/auth/password', { current_password: PASSWORD, password: newPass });
+            if (!changed.ok) j.fail(`POST /auth/password failed: ${JSON.stringify(changed)}`);
+
+            j.say('sign out via UI and verify token cleared');
+            await logOut(j, p);
+
+            j.say('old password is now refused');
+            p.expectIssues = /Sign-in error|401|Invalid/i;
+            await signIn(j, p, username, PASSWORD);
+            await j.see(p, '#signin-error', /./);
+
+            j.say('new password signs back in as the same user');
+            p.expectIssues = null;
+            await signIn(j, p, username, newPass);
+            await j.url(p, /lobby\.html/);
+            await j.see(p, '#account-name', username);
+            if ((await j.userId(p)) !== id) j.fail('New password signed in as a different user');
+            await j.shot(p, 're-signed-in');
+        },
+    },
+    {
         id: 'accounts.guest-upgrade', group: 'Accounts', label: 'A guest plays, creates an account, and keeps the game in My games',
         async run(j) {
             const { host, guest, roomId } = await twoPlayerGame(j);
@@ -1264,7 +1312,7 @@ const JOURNEYS = [
         },
     },
     {
-        id: 'rooms.invite-tools-loan-rates', group: 'Rooms', label: 'Waiting room: Copy Code, Send Invite (mail off), host loan rates carried into the game',
+        id: 'rooms.invite-tools-loan-rates', group: 'Rooms', label: 'Waiting room: Copy Code, Send Invite, host Pass GO and loan rate carried into the game',
         async run(j) {
             const host = await j.person('Hal', { device: 'desktop', permissions: ['clipboard-read', 'clipboard-write'] });
             await register(j, host);
@@ -1285,13 +1333,15 @@ const JOURNEYS = [
             if (invites.length && !invites[0].text.includes(code)) j.fail(`The invite email does not have the room code ${code}: "${invites[0].text.slice(0, 120)}"`);
             if (/sent/i.test(statusText) && j.ctx.mailbox && !invites.length) j.fail(`Send Invite said "${statusText}" but no email reached ${inviteTo}`);
             j.note(`Send Invite answered: "${statusText}"${j.ctx.mailbox ? `; ${invites.length ? 'the email arrived with the code' : 'no email sent'}` : ''}`);
-            j.say('host loan rate');
+            j.say('host Pass GO and loan rate');
+            await j.fill(host, '#pass-go-amount', '250');
             await j.fill(host, '#loan-rate', '5.5');
             const guest = await j.person('Gia', { device: 'phone' });
             await joinRoom(j, guest, code);
             await startGame(j, host, [host, guest]);
-            const rate = j.game(roomId).state.settings?.loanRate;
-            if (Number(rate) !== 5.5) j.fail(`Game started with loan rate ${JSON.stringify(rate)}, not 5.5`);
+            const settings = j.game(roomId).state.settings || {};
+            if (Number(settings.loanRate) !== 5.5) j.fail(`Game started with loan rate ${JSON.stringify(settings.loanRate)}, not 5.5`);
+            if (Number(settings.passGoAmount) !== 250) j.fail(`Game started with Pass GO ${JSON.stringify(settings.passGoAmount)}, not 250`);
         },
     },
     {
@@ -1767,6 +1817,100 @@ const JOURNEYS = [
         },
     },
     {
+        id: 'agents.deep-mcp-gameplay', group: 'Agents', label: 'Deep MCP gameplay: wait_for_turn wakes on auction, trade and rule vote; agent bids, accepts trade, borrows and IPOs',
+        async run(j) {
+            const host = await j.person('Hal', { device: 'desktop' });
+            await register(j, host);
+            const { roomId } = await createRoom(j, host, { max: 2 });
+            const invite = await inviteAgent(j, host, 'Claude Deep');
+            await closeInvite(j, host);
+            await j.mcpOk('join_game', { agent_key: invite.key });
+            await j.see(host, '#players-list', 'Claude Deep');
+            await startGame(j, host, [host]);
+
+            // Make sure it is the host's turn first so we can drive deterministic wakeups.
+            if (!(await pageGame(host))?.mine) {
+                await agentTurn(j, invite.key);
+                await caughtUp(j, host, roomId);
+            }
+            const g0 = j.game(roomId).state;
+            const agentPlayer = g0.players.find(p => p.userId !== host.userId);
+            if (!agentPlayer) j.fail('Agent player not found in game state');
+
+            j.say('host proposes a trade; agent wait_for_turn wakes on trade_offer_for_you and accepts via MCP');
+            const waitTrade = j.mcp('wait_for_turn', { agent_key: invite.key, timeout_seconds: 25 });
+            await host.page.locator('.nav-tab[data-section="market"]').click();
+            await host.page.locator('#marketTab-trade').click();
+            await host.page.locator('#player1Select').selectOption({ value: host.userId });
+            await host.page.locator('#player2Select').selectOption({ value: agentPlayer.userId });
+            await host.page.locator('#player1Cash').fill('25');
+            await host.page.locator('#player2Cash').fill('0');
+            await actWait(j, host, host.page.locator('#executeTradeBtn'), 'propose trade to agent');
+            const wokeTrade = await waitTrade;
+            if (wokeTrade.isError) j.fail(`wait_for_turn (trade): ${wokeTrade.text}`);
+            if (wokeTrade.body.woke_because !== 'trade_offer_for_you') j.fail(`Expected trade_offer_for_you wakeup, got ${wokeTrade.body.woke_because}`);
+            const offerId = j.game(roomId).state.marketOffers.find(o => o.status === 'pending')?.id;
+            if (!offerId) j.fail('No pending trade offer found for agent');
+            await j.mcpOk('take_action', { agent_key: invite.key, type: 'accept_trade', payload: { offerId } });
+            await caughtUp(j, host, roomId);
+
+            j.say('host proposes a rule change; agent wait_for_turn wakes on rule_vote_for_you and approves via MCP');
+            const waitRule = j.mcp('wait_for_turn', { agent_key: invite.key, timeout_seconds: 25 });
+            await host.page.locator('#marketTab-rules').click();
+            await j.click(host, '#ruleProposalsPane [data-game-action="rule-start"]');
+            await j.click(host, '#ruleProposalsPane [data-game-action="rule-adjust"][data-delta="1"]');
+            await j.click(host, '#ruleProposalsPane [data-game-action="rule-review"]');
+            await actWait(j, host, host.page.locator('#ruleProposalsPane [data-game-action="rule-send"]'), 'propose rule change');
+            const wokeRule = await waitRule;
+            if (wokeRule.isError) j.fail(`wait_for_turn (rule): ${wokeRule.text}`);
+            if (wokeRule.body.woke_because !== 'rule_vote_for_you') j.fail(`Expected rule_vote_for_you wakeup, got ${wokeRule.body.woke_because}`);
+            await j.mcpOk('take_action', { agent_key: invite.key, type: 'vote_rule_change', payload: { approve: true } });
+            await caughtUp(j, host, roomId);
+            if (Number(j.game(roomId).state.settings.passGoAmount) !== 300) {
+                j.fail(`Pass GO did not update to $300 after agent voted yes (got ${j.game(roomId).state.settings.passGoAmount})`);
+            }
+
+            j.say('host rolls onto unowned Baltic Ave and starts an auction from the dock; agent wakes on auction_needs_you and wins it');
+            await gameTab(host);
+            // Put Baltic Ave (square 3) 3 steps ahead of host (square 0) with deterministic test dice.
+            await host.page.evaluate(() => { window.__E2E_NEXT_DICE = [1, 2]; });
+            await actWait(j, host, button(host, 'roll-dice'), 'roll onto Baltic Ave');
+            const waitAuction = j.mcp('wait_for_turn', { agent_key: invite.key, timeout_seconds: 25 });
+            await actWait(j, host, button(host, 'start-auction'), 'start auction');
+            const wokeAuction = await waitAuction;
+            if (wokeAuction.isError) j.fail(`wait_for_turn (auction): ${wokeAuction.text}`);
+            if (wokeAuction.body.woke_because !== 'auction_needs_you') j.fail(`Expected auction_needs_you wakeup, got ${wokeAuction.body.woke_because}`);
+            await j.mcpOk('take_action', { agent_key: invite.key, type: 'place_bid', payload: { amount: 50 } });
+            await caughtUp(j, host, roomId);
+            await actWait(j, host, button(host, 'pass-auction'), 'host passes auction');
+
+            j.say('host ends turn; agent rolls, borrows a loan, creates an IPO, and ends turn over MCP');
+            const waitTurn = j.mcp('wait_for_turn', { agent_key: invite.key, timeout_seconds: 25 });
+            await actWait(j, host, button(host, 'end-turn'), 'host ends turn');
+            const wokeTurn = await waitTurn;
+            if (wokeTurn.isError || wokeTurn.body.woke_because !== 'your_turn') j.fail(`Expected your_turn wakeup, got ${JSON.stringify(wokeTurn)}`);
+
+            await j.mcpOk('take_action', { agent_key: invite.key, type: 'roll_dice', payload: {} });
+            const afterRoll = await j.mcpOk('get_game_state', { agent_key: invite.key });
+            const legal = new Set((afterRoll.legal_actions || []).map(a => a.type));
+            if (legal.has('buy_property')) {
+                await j.mcpOk('take_action', { agent_key: invite.key, type: 'buy_property', payload: {} });
+            }
+            const agentState = j.game(roomId).state.players.find(p => p.userId === agentPlayer.userId);
+            const propId = (agentState.properties || [])[0]?.id;
+            if (!propId) j.fail('Agent owns no property after winning auction');
+            await j.mcpOk('take_action', { agent_key: invite.key, type: 'issue_debt', payload: { amount: 40, termTurns: 10 } });
+            await j.mcpOk('take_action', { agent_key: invite.key, type: 'create_ipo', payload: { ticker: 'MCPA', assetIds: [propId] } });
+            // Finish any doubles roll or end turn cleanly.
+            await agentTurn(j, invite.key);
+            await caughtUp(j, host, roomId);
+            const finalState = j.game(roomId).state;
+            if (!(finalState.corporations || []).some(c => c.ticker === 'MCPA')) j.fail('MCPA corporation created over MCP is missing from game state');
+            await j.shot(host, 'after-deep-mcp');
+            j.note('MCP verified: trade/rule/auction/turn wakeups + accept_trade, vote_rule_change, place_bid, issue_debt, create_ipo');
+        },
+    },
+    {
         id: 'agents.agent-only-spectator', group: 'Agents', label: 'Agent-only game run by a watching host (pause, resume, end)',
         async run(j) {
             const host = await j.person('Hal', { device: 'phone' });
@@ -2207,6 +2351,16 @@ const JOURNEYS = [
         async run(j) {
             const { host, roomId } = await twoPlayerGame(j, { hostDevice: 'desktop' });
             j.say('a browser that blocks notifications');
+            // Explicitly deny notification permission (system Chromium defaults to "default", not "denied").
+            try {
+                const cdp = await host.context.newCDPSession(host.page);
+                await cdp.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'denied', origin: j.ctx.webUrl });
+            } catch {}
+            await host.page.evaluate(() => {
+                if (typeof Notification !== 'undefined' && Notification.permission !== 'denied') {
+                    Object.defineProperty(Notification, 'permission', { configurable: true, get: () => 'denied' });
+                }
+            });
             await j.click(host, '#turn-alerts-btn');
             await j.see(host, '#turnAlertsModal');
             await j.see(host, '#turnAlertsHint', /blocked|can't show alerts|aren't available/);
@@ -2360,6 +2514,39 @@ const JOURNEYS = [
             await inGame(j, guest);
             await caughtUp(j, guest, roomId);
             await playTurns(j, people, 1);
+        },
+    },
+    {
+        id: 'push.rule-vote', group: 'Turn alerts', label: 'Rule vote push: proposing a house-rule change alerts an absent player via Web Push',
+        async run(j) {
+            const { host, guest, roomId } = await twoPlayerGame(j, { guestAccount: true, guestAlerts: true });
+            await turnOnAlerts(j, guest);
+            await j.click(guest, '#turnAlertsActions [data-turn-alerts="close"]');
+            j.say('guest leaves the game screen; host proposes a Pass GO rule change');
+            await j.goto(guest, '/lobby.html');
+            await sleep(500);
+            const since = j.pushCount(guest);
+            await host.page.locator('.nav-tab[data-section="market"]').click();
+            await host.page.locator('#marketTab-rules').click();
+            await j.click(host, '#ruleProposalsPane [data-game-action="rule-start"]');
+            await j.click(host, '#ruleProposalsPane [data-game-action="rule-adjust"][data-delta="1"]');
+            await j.click(host, '#ruleProposalsPane [data-game-action="rule-review"]');
+            await actWait(j, host, host.page.locator('#ruleProposalsPane [data-game-action="rule-send"]'), 'propose Pass GO change');
+
+            j.say('rule-vote push arrives and notifies the guest');
+            const push = await j.waitForPush(guest, since, { title: 'Rule vote' });
+            if (!/Pass GO/.test(push.payload?.body || '') || !/Tap to vote/.test(push.payload?.body || '')) {
+                j.fail(`Rule vote push body unexpected: "${push.payload?.body}"`);
+            }
+            const shown = await j.waitForNotification(guest, 'Rule vote');
+            await j.shot(guest, 'rule-vote-push-arrived');
+            j.note(`Rule vote alert: "${shown.title}: ${shown.body}"`);
+
+            j.say('opening the alert lands in the game with the Market vote badge');
+            await j.goto(guest, push.payload.url);
+            await inGame(j, guest);
+            await caughtUp(j, guest, roomId);
+            await j.see(guest, '.nav-tab[data-section="market"] .tab-badge', null, { what: 'the Market rule-vote badge' });
         },
     },
     {

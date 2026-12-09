@@ -86,9 +86,20 @@ function watchPage(ctx, seat) {
     });
     page.on('response', res => {
         const url = res.url();
-        if (!url.includes('/api/')) return;
         const status = res.status();
-        if (status === 404 && url.includes('/api/games/by-room/')) { seat.expect404 = (seat.expect404 || 0) + 1; return; }
+        if (!url.includes('/api/')) {
+            if (status === 404 && typeof ctx.recordUnexpected404 === 'function') {
+                ctx.recordUnexpected404(seat, res.request().method(), url);
+            }
+            return;
+        }
+        if (status === 404 && url.includes('/api/games/by-room/')) {
+            seat.expect404 = (seat.expect404 || 0) + 1;
+            if (typeof ctx.recordUnexpected404 === 'function') {
+                ctx.recordUnexpected404(seat, res.request().method(), url);
+            }
+            return;
+        }
         if (status >= 500) issue('api-5xx', `${res.request().method()} ${url.replace(/^https?:\/\/[^/]+/, '')} -> ${status}`);
         else if (status >= 400) ctx.recordApi4xx(seat, res);
     });

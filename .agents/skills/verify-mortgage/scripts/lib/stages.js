@@ -44,19 +44,27 @@ function free(state, ids) {
 }
 
 const CORP_SHARES = 12000;
+let stagedSeq = 0;
 
-// Gives `chair` a corporation (their own if they already chair one) with the
+function isOpenCorp(c) {
+    return !!c && !c.insolvent && c.status !== 'merged';
+}
+
+// Gives `chair` a corporation (their own if they already chair one, unless forceNew) with the
 // given shareholders, treasury, rent policy and properties. holders: [[player, shares]];
 // the chairman keeps the rest, so with under half given away they still run it.
 // props: ids that must be free (no corporation owns them); they move into it.
-function corporation(s, chair, { holders = [], cash = 600, policy = 'reinvest', props = [] } = {}) {
+function corporation(s, chair, { holders = [], cash = 600, policy = 'reinvest', props = [], forceNew = false } = {}) {
     if (!free(s, props)) return null;
-    let corp = (s.corporations || []).find(c => c.chairmanId === chair.userId && !c.insolvent);
+    let corp = forceNew ? null : (s.corporations || []).find(c => c.chairmanId === chair.userId && isOpenCorp(c));
     if (!corp) {
         let ticker = `T${chair.name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase()}`;
-        while (s.corporations.some(c => c.ticker === ticker)) ticker += 'X';
+        let suffix = 1;
+        while (s.corporations.some(c => c.ticker === ticker)) {
+            ticker = `T${chair.name.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase()}${suffix++}`;
+        }
         corp = {
-            id: `corp-staged-${Date.now()}`, ticker, name: `${ticker} Corporation`,
+            id: `corp-staged-${Date.now()}-${++stagedSeq}`, ticker, name: `${ticker} Corporation`,
             founderId: chair.userId, founderName: chair.name, chairmanId: chair.userId, chairmanName: chair.name,
             totalShares: CORP_SHARES, assets: [], shareholders: [], availableShares: 0, treasuryShares: 0,
             cash: 0, debts: [], chairmanVotes: [], rentPolicy: 'reinvest',
@@ -187,7 +195,7 @@ const STAGES = {
         return { state: s, dice: landOn(s, current, 4), ruleHold: true, note: `${current.name} proposed Pass GO $${s.ruleProposal.value} and has $30; will land on Income Tax` };
     },
     'insolvent-corporation': (s, { current }) => {
-        const corp = (s.corporations || []).find(c => c.chairmanId === current.userId && !c.insolvent);
+        const corp = (s.corporations || []).find(c => c.chairmanId === current.userId && isOpenCorp(c));
         if (!corp) return null;
         corp.cash = 0;
         corp.debts.push({ id: `debt-staged-${Date.now()}`, principal: 400, interestRate: 5, termTurns: 5, turnsRemaining: 1, autopay: true, issueDate: new Date().toISOString(), issuerType: 'corporation' });
@@ -214,8 +222,71 @@ const STAGES = {
     'corporation-with-shareholders': (s, { current, other }) => {
         const street = unownedStreet(s);
         if (!other || !street) return null;
+        current.cash = Math.max(Number(current.cash || 0), 400);
         const corp = corporation(s, current, { holders: [[other, 4800]], cash: 600, props: [street.id] });
         return corp && { state: s, dice: {}, note: `${current.name} chairs ${corp.ticker} ($600 treasury, ${BOARD[street.square].name}); ${other.name} holds 40%` };
+    },
+    // The current player chairs a company with $900 cash, 2 streets, and an active $160 loan
+    // so corporate debt partial pay, payoff, autopay, refinance and pay-down refinance can all run.
+    'corp-debt-lifecycle': (s, { current }) => {
+        const s1 = unownedStreet(s);
+        const s2 = s1 && unownedStreet(s, [s1.id]);
+        const props = [s1, s2].filter(Boolean).map(x => x.id);
+        if (!props.length) return null;
+        const corp = corporation(s, current, { cash: 900, props });
+        if (!corp) return null;
+        const rate = Number(s.settings?.loanRate ?? 5);
+        corp.debts.push({
+            id: `debt-staged-corp-${Date.now()}-${++stagedSeq}`,
+            principal: 160,
+            interestRate: rate,
+            termTurns: 10,
+            turnsRemaining: 6,
+            autopay: 'pay_down',
+            issueDate: new Date().toISOString(),
+            issuerType: 'corporation',
+        });
+        return { state: s, dice: {}, note: `${current.name} chairs ${corp.ticker} ($900 treasury, $160 active corporate loan)` };
+    },
+    // The current player chairs a company with a maturing $150 loan and $600 cash so End Turn repays it.
+    'corp-loan-due': (s, { current }) => {
+        const street = unownedStreet(s);
+        const corp = corporation(s, current, { cash: 600, props: street ? [street.id] : [] });
+        if (!corp) return null;
+        corp.debts.push({
+            id: `debt-staged-corpdue-${Date.now()}-${++stagedSeq}`,
+            principal: 150,
+            interestRate: Number(s.settings?.loanRate ?? 5),
+            termTurns: 5,
+            turnsRemaining: 1,
+            autopay: 'off',
+            issueDate: new Date().toISOString(),
+            issuerType: 'corporation',
+        });
+        return { state: s, dice: {}, note: `${current.name} chairs ${corp.ticker} ($600 treasury) with a $150 corporate loan due in full at End Turn` };
+    },
+    // Two open corporations (current chairs acquirer, other chairs target) with no open mergers so merger votes can run.
+    'two-corporations': (s, { current, other }) => {
+        const s1 = unownedStreet(s);
+        const s2 = s1 && unownedStreet(s, [s1.id]);
+        if (!other || !s1 || !s2) return null;
+        const openIds = new Set((s.mergerProposals || []).filter(m => m.status === 'open').flatMap(m => [m.acquirerId, m.targetId]));
+        const reusableAcq = (s.corporations || []).find(c => c.chairmanId === current.userId && isOpenCorp(c) && !openIds.has(c.id));
+        const acquirer = corporation(s, current, { cash: 700, props: [s1.id], forceNew: !reusableAcq });
+        const third = s.players.find(p => !p.bankrupt && p.userId !== current.userId && p.userId !== other.userId);
+        const target = corporation(s, other, { holders: third ? [[third, 4800]] : [], cash: 300, props: [s2.id], forceNew: true });
+        if (!acquirer || !target) return null;
+        return { state: s, dice: {}, note: `${current.name} chairs ${acquirer.ticker} ($700) and ${other.name} chairs ${target.ticker} ($300) for merger voting` };
+    },
+    // Current player chairs an acquirer AND owns 70% of a second target corporation, so proposing a merger passes at once.
+    'merger-buyer-majority': (s, { current, other }) => {
+        const s1 = unownedStreet(s);
+        const s2 = s1 && unownedStreet(s, [s1.id]);
+        if (!other || !s1 || !s2) return null;
+        const acquirer = corporation(s, current, { cash: 600, props: [s1.id], forceNew: true });
+        const target = corporation(s, current, { holders: [[other, 3600]], cash: 300, props: [s2.id], forceNew: true });
+        if (!acquirer || !target) return null;
+        return { state: s, dice: {}, note: `${current.name} chairs ${acquirer.ticker} and holds 70% of ${target.ticker}, so a merger passes at once` };
     },
     // Another player chairs a company the current player holds 40% of, so the current player
     // can change its rent policy only by asking every shareholder: Ask, Agree, Reject.

@@ -5,6 +5,7 @@
 
 const fs = require('fs');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 
 const SKILL_DIR = path.resolve(__dirname, '..', '..');
@@ -12,7 +13,19 @@ const REPO_ROOT = path.resolve(SKILL_DIR, '..', '..', '..');
 // The checkout under test. Defaults to the one holding this skill; VERIFY_APP_ROOT
 // points a run at another worktree (a fix branch, the redesign) with this harness.
 const APP_ROOT = path.resolve(process.env.VERIFY_APP_ROOT || REPO_ROOT);
-const DATA_ROOT = process.env.VERIFY_DATA_ROOT || '/mnt/ssd/dev-data/mortgage-backed/verify';
+const DEFAULT_PI_DATA_PARENT = '/mnt/ssd/dev-data/mortgage-backed';
+
+function resolveDataRoot() {
+    if (process.env.VERIFY_DATA_ROOT) return path.resolve(process.env.VERIFY_DATA_ROOT);
+    try {
+        fs.accessSync(DEFAULT_PI_DATA_PARENT, fs.constants.W_OK);
+        return path.join(DEFAULT_PI_DATA_PARENT, 'verify');
+    } catch {
+        return path.join(os.tmpdir(), 'mortgage-backed-verify');
+    }
+}
+
+const DATA_ROOT = resolveDataRoot();
 // Not under test-results/: Playwright empties that folder at the start of every run.
 const EVIDENCE_ROOT = path.join(REPO_ROOT, 'test-output', 'verify-mortgage');
 

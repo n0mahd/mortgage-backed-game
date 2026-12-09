@@ -83,6 +83,13 @@ const PATHWAYS = [
     { id: 'debt.corporate-interest', group: 'Debt', label: 'Corporation charged interest', match: ev('interest_accrual', d => String(d.player).startsWith('[') && Number(d.interestCharged) > 0) },
 
     { id: 'debt.term-max', group: 'Debt', label: 'Borrow on the longest term (30 turns)', match: ev('debt_issued', d => Number(d.termTurns) === 30), hint: 'Borrow → Take a new loan → Term: 30 turns.' },
+    { id: 'debt.corp-borrow-shortcut', group: 'Debt', label: 'Open Debt modal via Borrow for company shortcut', ui: true, hint: 'Corporations → your company → Borrow for <ticker>.' },
+    { id: 'debt.corp-pay', group: 'Debt', label: 'Pay part of a corporate loan', match: ev('debt_payment', d => String(d.payer).startsWith('[') && !d.paidOff), stage: 'corp-debt-lifecycle', hint: 'Borrow → Your loans → Pay an amount on a corporate loan.' },
+    { id: 'debt.corp-payoff', group: 'Debt', label: 'Pay off a corporate loan early', match: ev('debt_payment', d => String(d.payer).startsWith('[') && !!d.paidOff), stage: 'corp-debt-lifecycle', hint: 'Borrow → Your loans → Pay off on a corporate loan.' },
+    { id: 'debt.corp-autopay', group: 'Debt', label: 'Change autopay on a corporate loan', match: ev('debt_autopay', d => String(d.borrower).startsWith('[')), stage: 'corp-debt-lifecycle', hint: 'Borrow → Your loans → change Autopay on a corporate loan.' },
+    { id: 'debt.corp-refinance', group: 'Debt', label: 'Refinance a corporate loan', match: ev('debt_refinanced', d => String(d.borrower).startsWith('[')), stage: 'corp-debt-lifecycle', hint: 'Borrow → Refinance on a corporate loan.' },
+    { id: 'debt.refinance-paydown', group: 'Debt', label: 'Refinance a loan paying balance down from cash', match: ev('debt_refinanced', d => Number(d.netProceeds) < 0), stage: 'corp-debt-lifecycle', hint: 'Borrow → Refinance with a new loan smaller than the payoff.' },
+    { id: 'debt.corp-matured-repaid', group: 'Debt', label: 'Corporation repays a loan in full at maturity', match: ev('loan_matured', d => String(d.borrower).startsWith('[') && !!d.repaid), stage: 'corp-loan-due' },
 
     // ----- house rules and rule votes (Market › Rule proposals) -----
     { id: 'rules.host-set', group: 'House rules', label: 'Host sets Pass GO and the loan rate in the waiting room', ui: true },
@@ -103,6 +110,7 @@ const PATHWAYS = [
     { id: 'rules.vote-off-turn', group: 'House rules', label: 'Vote on a rule change off your turn', ui: true },
     { id: 'rules.vote-during-auction', group: 'House rules', label: 'Vote on a rule change while an auction is open', ui: true },
     { id: 'rules.review-marks', group: 'House rules', label: 'Review shows a mark per player (yes, not yet, bankrupt)', ui: true },
+    { id: 'rules.edit-before-send', group: 'House rules', label: 'Edit a rule proposal from the Review step before sending', ui: true, hint: 'Market › Rule proposals → Review → Edit → Review → Send.' },
     { id: 'refuse.rule-out-of-range', group: 'Refusals', label: 'Try to propose a rule value out of range or off the step', match: act('propose_rule_change', (d, s) => s.refused && /must be/i.test(s.error || '')), uiAlso: true, hint: 'Rule proposals: type 1050 or 225 for Pass GO (Review should stay disabled).' },
     { id: 'refuse.rule-locked', group: 'Refusals', label: 'Try to propose again too soon (rule just changed, or your proposal was rejected)', match: act('propose_rule_change', (d, s) => s.refused && /full round|next turn/i.test(s.error || '')), uiAlso: true, hint: 'Right after a vote passes or your proposal is rejected, open Propose a change.' },
     { id: 'refuse.rule-one-at-a-time', group: 'Refusals', label: 'No second proposal while a vote is open', match: act('propose_rule_change', (d, s) => s.refused && /already open/i.test(s.error || '')), uiAlso: true, hint: 'While a vote is open, the pane offers no Propose a change.' },
@@ -141,6 +149,22 @@ const PATHWAYS = [
     { id: 'desk.offer-declined', group: 'Corporation desk', label: 'Chairman declines a property offer', match: ev('property_offer_closed', d => d.status === 'declined'), hint: 'Chairman: Decline on a property offer.', stage: 'offer-to-corporation' },
     { id: 'desk.offer-withdrawn', group: 'Corporation desk', label: 'Offerer withdraws a property offer', match: ev('property_offer_closed', d => d.status === 'canceled' && !d.reason), hint: 'Offerer: Withdraw on your own property offer.', stage: 'offer-to-corporation' },
     { id: 'desk.offer-expired', group: 'Corporation desk', label: 'Property offer expires (10 min)', match: ev('property_offer_closed', d => d.reason === 'timeout'), stage: 'property-offer-expiry' },
+    { id: 'desk.add-cash-shares', group: 'Corporation desk', label: 'Add cash to a company for new shares', match: ev('payment', d => Number(d.newShares) > 0), stage: 'corporation-with-shareholders', hint: 'Corporations → your company → Add cash (Take new shares).' },
+    { id: 'desk.add-cash-gift', group: 'Corporation desk', label: 'Gift cash into a company treasury (no new shares)', match: ev('payment', d => Number(d.totalShares) > 0 && Number(d.newShares || 0) === 0), stage: 'corporation-with-shareholders', hint: 'Corporations → your company → Add cash (Gift).' },
+    { id: 'desk.add-cash-market', group: 'Corporation desk', label: 'Add cash to your company via Market › Send money', ui: true, hint: 'Market › Send money → pick your company.' },
+    { id: 'desk.trade-new-shares', group: 'Corporation desk', label: 'Trade as a company paying with newly issued shares', match: act('propose_trade', d => Number(d.player1NewShares || 0) > 0 || Number(d.player2NewShares || 0) > 0), stage: 'corporation-with-shareholders', hint: 'Market › Trade as your company → enter New shares for a player\'s property.' },
+
+    // ----- mergers -----
+    { id: 'merger.propose', group: 'Mergers', label: 'Propose merging one corporation into another', match: ev('merger_proposed'), stage: 'two-corporations', hint: 'Market › Trade → pick your company and another company → Merge → Set up the merger.' },
+    { id: 'merger.vote-yes', group: 'Mergers', label: 'Target shareholder votes yes on a merger', match: ev('merger_vote', d => d.approve === true), stage: 'two-corporations', hint: 'Market › Trade proposals → Vote yes on an open merger.' },
+    { id: 'merger.vote-no', group: 'Mergers', label: 'Target shareholder votes no on a merger', match: ev('merger_vote', d => d.approve === false), stage: 'two-corporations', hint: 'Market › Trade proposals → Vote no on an open merger.' },
+    { id: 'merger.completed', group: 'Mergers', label: 'Merger completes and combines both corporations', match: ev('merger_completed'), stage: 'two-corporations' },
+    { id: 'merger.renamed', group: 'Mergers', label: 'Merged corporation takes a new or target ticker', match: ev('merger_completed', d => !!d.ticker), stage: 'two-corporations', hint: 'Merge sheet → Ticker: Use target or New ticker.' },
+    { id: 'merger.rejected', group: 'Mergers', label: 'Target shareholders vote down a merger', match: ev('merger_closed', d => d.status === 'rejected'), stage: 'two-corporations' },
+    { id: 'merger.withdrawn', group: 'Mergers', label: 'Proposer withdraws an open merger', match: ev('merger_closed', d => d.status === 'withdrawn'), stage: 'two-corporations', hint: 'Market › Trade proposals → Withdraw on your open merger.' },
+    { id: 'merger.expired', group: 'Mergers', label: "Merger vote expires when proposer's turn comes round", match: ev('merger_closed', d => d.status === 'expired'), stage: 'two-corporations' },
+    { id: 'merger.buyer-passes-alone', group: 'Mergers', label: 'Buyer owning >50% of target passes merger at once', seq: events => mergerPassedWithoutVote(events), stage: 'merger-buyer-majority' },
+    { id: 'merger.flow-diagram', group: 'Mergers', label: 'Inspect "See where the value goes" merger flow diagram', ui: true, hint: 'Merge sheet → See where the value goes.' },
 
     // ----- market -----
     { id: 'trade.propose', group: 'Market', label: 'Propose a trade', match: ev('trade_offer_proposed') },
@@ -151,7 +175,11 @@ const PATHWAYS = [
     { id: 'trade.expire', group: 'Market', label: 'Offer expires (10 min)', match: ev('trade_offer_expired'), stage: 'trade-expiry' },
     { id: 'trade.property-swap', group: 'Market', label: 'Trade property for property', match: ev('trade_offer_accepted', d => d.player1Assets > 0 && d.player2Assets > 0), hint: 'Market: tick a property on both sides.' },
     { id: 'trade.jail-card', group: 'Market', label: 'Offer a Get Out of Jail Free card in a trade', match: act('propose_trade', d => JSON.stringify(d).includes(rules.JAIL_CARD_ASSET_ID)), stage: 'in-jail-with-card' },
-    { id: 'payment.manual', group: 'Market', label: 'Pay another player directly', match: ev('payment'), hint: 'Market → Payment System.' },
+    { id: 'trade.counter-propose', group: 'Market', label: 'Counter a pending trade offer', match: ev('trade_offer_proposed', d => !!d.counterOfferId), hint: 'Market › Trade proposals → Counter on an incoming offer.' },
+    { id: 'trade.counter-accept', group: 'Market', label: 'Accept a trade counteroffer', seq: events => counterTradeResolved(events, 'trade_offer_accepted') },
+    { id: 'trade.counter-decline', group: 'Market', label: 'Decline a trade counteroffer', seq: events => counterTradeResolved(events, 'trade_offer_canceled', d => d.status === 'declined') },
+    { id: 'trade.counter-stop', group: 'Market', label: 'Cancel counteroffer mode (Stop countering)', ui: true },
+    { id: 'payment.manual', group: 'Market', label: 'Pay another player directly', match: ev('payment', d => !d.totalShares), hint: 'Market → Payment System.' },
 
     // ----- bankruptcy and the end -----
     { id: 'bankrupt.claim-payment', group: 'Bankruptcy', label: 'Pay down a bankruptcy claim', match: ev('bankruptcy_claim_payment'), stage: 'near-bankrupt' },
@@ -170,6 +198,7 @@ const PATHWAYS = [
     { id: 'refuse.pay-over-cash', group: 'Refusals', label: 'Try to pay a player more than your cash', match: act('manual_payment', (d, s) => s.refused && /insufficient/i.test(s.error || '')), hint: 'Market → Payment System: an amount above your cash.' },
     { id: 'refuse.junk-amount', group: 'Refusals', label: 'Submit a zero, negative or non-numeric amount', match: [act('issue_debt', (d, s) => s.refused && !(Number(d.amount) > 0)), act('manual_payment', (d, s) => s.refused && !(Number(d.amount) > 0)), act('place_bid', (d, s) => s.refused && !(Number(d.amount) > 0)), act('create_ipo', (d, s) => s.refused)], hint: 'Enter 0, -5 or text as an amount and submit.' },
     { id: 'refuse.trade-not-owned', group: 'Refusals', label: 'Propose a trade the rules refuse', match: act('propose_trade', (d, s) => s.refused), uiAlso: true, hint: 'Offer more cash than you have, or a trade with nothing in it (the form should block it).' },
+    { id: 'refuse.add-cash-over-cash', group: 'Refusals', label: 'Try to add more cash to a company than you have', match: act('manual_payment', (d, s) => s.refused && !!d.toCorpId), uiAlso: true, hint: 'Corporations → Add cash: enter more than your cash.' },
 
     // ----- people and devices (seen by the harness, not the engine) -----
     // ----- the Game tab (harness-observed on bot seats) -----
@@ -188,16 +217,24 @@ const PATHWAYS = [
     { id: 'ui.offline-resync', group: 'People', label: 'Lose the network for a turn and catch up', ui: true },
     { id: 'ui.device-transfer', group: 'People', label: 'Move to another device with a transfer code', ui: true, hint: 'Play on another device → open the code on a new browser.' },
     { id: 'ui.rejoin-guest', group: 'People', label: 'Rejoin as an existing guest player by room code', ui: true },
+    { id: 'ui.log-inspect', group: 'People', label: 'Inspect Recent events log (and category filters when shown)', ui: true },
+    { id: 'ui.past-trades-filter', group: 'People', label: 'Filter Market › Past transactions (and Show more when >10)', ui: true },
+    { id: 'ui.board-square-focus', group: 'People', label: 'Click squares on the Board tab to focus and inspect them', ui: true },
+    { id: 'ui.mirror-parity', group: 'People', label: 'Client mirrors (TurnEndOutlook & LoanMath) match server state', ui: true },
 ];
+
+// Card text rewrites "$200" to the room's Pass GO amount (cardWithHouseRules in movement.js).
+const normalizeCardText = t => String(t || '').replace(/\$\d+/, '$200');
 
 // Card pathways: one per card in each deck, named from the engine's own decks.
 for (const [deck, cards] of [['chance', rules.CHANCE_CARDS], ['community_chest', rules.COMMUNITY_CHEST_CARDS]]) {
     for (const card of cards) {
+        const expectedNorm = normalizeCardText(card.text);
         PATHWAYS.push({
             id: `card.${card.id}`,
             group: deck === 'chance' ? 'Chance cards' : 'Community Chest cards',
             label: card.text,
-            match: ev('card_draw', d => d.deckType === deck && d.card === card.text),
+            match: ev('card_draw', d => d.deckType === deck && (d.card === card.text || normalizeCardText(d.card) === expectedNorm)),
             stage: `card:${card.id}`,
         });
     }
@@ -225,13 +262,32 @@ function bankruptcyThen(events, type) {
     return hits;
 }
 
+// Counteroffers that resolved (accepted or declined).
+function counterTradeResolved(events, resolveType, predicate = () => true) {
+    const counterIds = new Set(
+        events
+            .filter(e => e.event_type === 'trade_offer_proposed' && e.data?.counterOfferId && e.data?.offerId)
+            .map(e => e.data.offerId)
+    );
+    return events.filter(e => e.event_type === resolveType && counterIds.has(e.data?.offerId) && safe(() => predicate(e.data))).length;
+}
+
+// Mergers that completed immediately on proposal (buyer side held >50% of target, so no vote_merger occurred).
+function mergerPassedWithoutVote(events) {
+    const votedIds = new Set(
+        events.filter(e => e.event_type === 'merger_vote' && e.data?.mergerId).map(e => e.data.mergerId)
+    );
+    return events.filter(e => e.event_type === 'merger_completed' && e.data?.mergerId && !votedIds.has(e.data.mergerId)).length;
+}
+
 function rentKind(d) {
     if (!/^Rent for /.test(d.reason || '')) return null;
     const prop = propByName.get(d.propertyName) || rules.MONOPOLY_PROPERTIES.find(p => d.reason.endsWith(p.name));
     if (!prop) return 'street';
     const kind = kindOf(prop);
     if (kind !== 'street') return kind;
-    const owed = Number(d.amountOwed ?? d.amount);
+    // Payout shareholder discounts reduce amountOwed; fullRent holds the undiscounted street rent.
+    const owed = Number(d.fullRent ?? d.amountOwed ?? d.amount);
     const rent = prop.rent || [];
     if (owed === rent[5]) return 'hotel';
     if (rent.slice(1, 5).includes(owed)) return 'houses';

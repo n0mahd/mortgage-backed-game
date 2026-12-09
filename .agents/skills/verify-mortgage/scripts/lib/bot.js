@@ -28,8 +28,10 @@ const { Chaos } = require('./chaos');
 const { Explore } = require('./explore');
 const { rules, PATHWAYS } = require('./pathways');
 const { transferDevice, rejoinAsGuest, declineStrayRejoin } = require('./table');
+const { uxAuditPage } = require('./uxAudit');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const isOpenCorp = c => !!c && !c.insolvent && c.status !== 'merged';
 
 class Autoplay {
     constructor(ctx, table, opts) {
@@ -156,7 +158,10 @@ class Autoplay {
     async firstTime(key, seats, name) {
         if (this.firstSeen.has(key)) return;
         this.firstSeen.add(key);
-        for (const seat of seats) await this.ctx.shot(seat, name || key);
+        for (const seat of seats) {
+            await this.ctx.shot(seat, name || key);
+            await uxAuditPage(this.ctx, seat.page, name || key, { seat });
+        }
     }
 
     // Every seat should show the server's latest version within a few seconds,
@@ -293,10 +298,46 @@ class Autoplay {
             if (!seat || seat.human) continue;
             await this.marketTab(seat, 'proposals');
             await this.firstTime('trade-offer-received', [seat], 'trade-offer-recipient');
-            let accept = this.chance(0.55);
-            if (this.explore?.wants('trade.decline') && !this.explore.wants('trade.accept')) accept = false;
-            if (this.explore?.wantsAny('trade.accept', 'trade.property-swap', 'trade.jail-card') && !this.explore.wants('trade.decline')) accept = true;
             if (this.explore?.holdingOffersFor(state, 'trade.expire')) continue;
+            // Counteroffer path: counter an incoming non-counter offer when counter pathways are unreached.
+            const wantCounter = !offer.counterToOfferId
+                && this.explore?.wantsAny('trade.counter-propose', 'trade.counter-accept', 'trade.counter-decline', 'trade.counter-stop');
+            const counterBtn = seat.page.locator(`#tradeOffersList [data-game-action="counter-trade-offer"][data-offer-id="${offer.id}"]`);
+            if (wantCounter && await this.usable(counterBtn)) {
+                await counterBtn.click();
+                await seat.page.locator('#tradeCounterBanner').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+                if (this.explore?.wants('trade.counter-stop')) {
+                    const stopBtn = seat.page.locator('[data-game-action="stop-trade-counter"]');
+                    if (await this.usable(stopBtn)) {
+                        await stopBtn.click();
+                        const hidden = await seat.page.locator('#tradeCounterBanner').isHidden().catch(() => false);
+                        if (hidden) this.ctx.markUi('trade.counter-stop');
+                        await this.marketTab(seat, 'proposals');
+                        if (await this.usable(counterBtn)) {
+                            await counterBtn.click();
+                            await seat.page.locator('#tradeCounterBanner').waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+                        }
+                    }
+                }
+                const curCash = Number(await seat.page.locator('#player1Cash').inputValue().catch(() => '0')) || 0;
+                const mePlayer = state.players.find(p => p.userId === seat.userId);
+                const bumped = Math.min(Math.max(1, Math.floor(Number(mePlayer?.cash || 0) * 0.3)), Math.max(5, curCash + 10));
+                if (Number(mePlayer?.cash || 0) >= bumped) {
+                    await seat.page.locator('#player1Cash').fill(String(bumped));
+                }
+                await this.firstTime('trade-counter-form', [seat], 'market-trade-counter');
+                const res = await this.act(seat, 'counter trade offer', () => seat.page.locator('#executeTradeBtn').click(), { allowRejection: true });
+                await this.gameTab(seat);
+                if (res.changed) continue;
+            }
+            let accept = this.chance(0.55);
+            if (offer.counterToOfferId) {
+                if (this.explore?.wants('trade.counter-decline') && !this.explore.wants('trade.counter-accept')) accept = false;
+                else if (this.explore?.wants('trade.counter-accept')) accept = true;
+            } else {
+                if (this.explore?.wants('trade.decline') && !this.explore.wants('trade.accept')) accept = false;
+                if (this.explore?.wantsAny('trade.accept', 'trade.property-swap', 'trade.jail-card') && !this.explore.wants('trade.decline')) accept = true;
+            }
             const button = seat.page.locator(`#tradeOffersList [data-game-action="${accept ? 'accept-trade-offer' : 'cancel-trade-offer'}"][data-offer-id="${offer.id}"]`);
             if (await this.usable(button)) {
                 await this.act(seat, accept ? 'accept trade' : 'decline trade', () => button.click(), { allowRejection: true });
@@ -423,6 +464,18 @@ class Autoplay {
             return this.gameTab(seat);
         }
         await review.click();
+        // Exercise the Edit step from Review back to the form once per game.
+        if (this.explore?.wants('rules.edit-before-send')) {
+            const editBtn = pane.locator('[data-game-action="rule-edit"]');
+            if (await this.usable(editBtn)) {
+                await editBtn.click();
+                const backAtForm = await pane.locator('[data-game-action="rule-review"]').isVisible().catch(() => false);
+                if (backAtForm) {
+                    this.ctx.markUi('rules.edit-before-send');
+                    await pane.locator('[data-game-action="rule-review"]').click();
+                }
+            }
+        }
         // The review lists every player: ✓ for the proposer, a ring for the rest, ⊘ for the bankrupt.
         const marks = await pane.locator('.rule-voter .vote-mark').evaluateAll(els => els.map(el => el.className));
         const expected = state.players.map(p => (p.bankrupt ? 'is-out' : p.userId === me.userId ? 'is-yes' : 'is-wait'));
@@ -723,9 +776,18 @@ class Autoplay {
         if (!partial && await this.usable(payoff)) {
             await this.act(seat, 'pay off a loan', () => payoff.click(), { allowRejection: true });
         } else {
+            const { state } = this.server();
+            const corpId = await row.getAttribute('data-corp-id').catch(() => '');
+            const borrower = corpId
+                ? (state.corporations || []).find(c => c.id === corpId)
+                : state.players.find(p => p.userId === seat.userId);
+            const cash = Math.floor(Number(borrower?.cash || 0));
             const balance = Number((await row.locator('.loan-balance').innerText()).replace(/[^\d.]/g, ''));
-            await row.locator('input[type="number"]').fill(String(Math.max(1, Math.floor(balance / 2))));
-            await this.act(seat, 'pay part of a loan', () => row.locator('[data-loan-pay]').click(), { allowRejection: true });
+            const amount = Math.min(Math.max(1, Math.floor(balance / 2)), Math.floor(cash / 2));
+            if (cash >= 2 && amount >= 1 && amount < balance) {
+                await row.locator('input[type="number"]').fill(String(amount));
+                await this.act(seat, 'pay part of a loan', () => row.locator('[data-loan-pay]').click(), { allowRejection: true });
+            }
         }
         await this.closeModals(seat);
     }
@@ -1050,16 +1112,14 @@ class Autoplay {
             if (!optionalDone.has('debt') && (me.debts || []).length < 2) options.push(['debt', Number(me.cash) < 250 ? 0.5 : 0.04]);
             if (!optionalDone.has('settle') && Number(me.cash) > 900 && (me.debts || []).length) options.push(['settle', 0.5]);
             if (!optionalDone.has('ipo') && (me.properties || []).length >= 2 && !(state.corporations || []).some(c => c.founderId === me.userId)) options.push(['ipo', 0.12]);
-            const buyable = (state.corporations || []).filter(c => !c.insolvent && (Number(c.availableShares || 0) > 0 || (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0)));
+            const buyable = (state.corporations || []).filter(c => isOpenCorp(c) && (Number(c.availableShares || 0) > 0 || (c.shareholders || []).some(h => h.userId !== me.userId && Number(h.shares) > 0)));
             if (!optionalDone.has('shares') && buyable.length && Number(me.cash) > 400) options.push(['shares', 0.25]);
-            const runCorps = (state.corporations || []).filter(c => !c.insolvent && c.chairmanId === seat.userId);
+            const runCorps = (state.corporations || []).filter(c => isOpenCorp(c) && c.chairmanId === seat.userId);
             if (!optionalDone.has('addcorp') && runCorps.length && (me.properties || []).length) options.push(['addcorp', 0.15]);
             if (!optionalDone.has('trade')) options.push(['trade', 0.1]);
             if (!optionalDone.has('pay')) options.push(['pay', 0.02]);
             // Now and then a player asks the table to change a house rule; the others vote off-turn.
             if (!optionalDone.has('rule') && !state.ruleProposal) options.push(['rule', 0.03]);
-            const host = this.seats[0];
-            if (!this.resilienceDone.pause && seat === host && this.status.round >= Math.ceil(this.rounds / 2)) options.push(['pause', 1]);
 
             // Exploration adds actions that lead to unreached pathways, ahead of the usual ones.
             const base = new Set(options.map(([k]) => k));
@@ -1104,9 +1164,17 @@ class Autoplay {
                 await this.ctx.shot(seat, 'end-turn-unusable');
                 return 'stuck';
             }
+            // Verify client-side LoanMath mirror matches server loan schedules on active loans.
+            await this.checkLoanMathParity(seat);
+            // Capture TurnEndOutlook projection right before End Turn to verify client-mirror parity.
+            const beforeEnd = this.server();
+            const outlookSnap = await this.captureTurnEndOutlook(seat, beforeEnd.version);
             const label = (await end.innerText()).trim();
             if (/bankrupt/i.test(label)) await this.firstTime('declare-bankruptcy', [seat], 'declare-bankruptcy-button');
-            await this.act(seat, /bankrupt/i.test(label) ? 'declare bankruptcy' : 'end turn', () => end.click());
+            const endRes = await this.act(seat, /bankrupt/i.test(label) ? 'declare bankruptcy' : 'end turn', () => end.click());
+            if (endRes.changed && outlookSnap) {
+                this.verifyTurnEndOutlook(seat, beforeEnd, outlookSnap);
+            }
             if (/bankrupt/i.test(label)) await this.firstTime('liquidation', this.seats, 'after-bankruptcy');
             return 'done';
         }
@@ -1138,6 +1206,11 @@ class Autoplay {
                 for (const seat of this.seats) await this.ctx.shot(seat, 'stuck');
                 break;
             }
+            const host = this.seats[0];
+            if (!this.resilienceDone.pause && !host.human && this.status.round >= Math.ceil(this.rounds / 2) && state.auction?.status !== 'open' && !state.ended) {
+                this.resilienceDone.pause = true;
+                await this.pauseAndResume(host);
+            }
             const current = state.players[state.currentPlayerIndex];
             const seat = this.seatById(current.userId);
             this.status.current = current.name;
@@ -1165,7 +1238,10 @@ class Autoplay {
                     this.status.round = round;
                     this.ctx.log(`  == round ${round}/${this.rounds} complete (v${this.server().version}) ==`);
                     if (this.shotEvery && round % this.shotEvery === 0) {
-                        for (const s of this.seats) await this.ctx.shot(s, `round-${round}`);
+                        for (const s of this.seats) {
+                            await this.ctx.shot(s, `round-${round}`);
+                            await uxAuditPage(this.ctx, s.page, `round-${round}-${s.device}`, { seat: s });
+                        }
                         await this.boardShot(this.seats[0], `round-${round}-board`);
                     }
                 }
@@ -1183,10 +1259,108 @@ class Autoplay {
             await seat.page.locator('.nav-tab[data-section="board"]').click({ timeout: 5000 });
             await sleep(400);
             await this.ctx.shot(seat, name);
+            await uxAuditPage(this.ctx, seat.page, name, { seat });
             await this.gameTab(seat);
         } catch (err) {
             this.ctx.log(`    (board shot skipped: ${String(err.message || err).split('\n')[0]})`);
         }
+    }
+
+    // Verifies browser LoanMath mirror matches the server's calculated loan schedules.
+    async checkLoanMathParity(seat) {
+        const mismatches = await seat.page.evaluate(() => {
+            if (typeof LoanMath === 'undefined' || typeof currentGame === 'undefined' || !currentGame?.game_state) return [];
+            const s = currentGame.game_state;
+            const out = [];
+            const borrowers = [...(s.players || []), ...(s.corporations || []).filter(c => !c.insolvent && c.status !== 'merged')];
+            for (const b of borrowers) {
+                const name = b.ticker || b.name || b.id;
+                for (const d of b.debts || []) {
+                    const turnsLeft = Math.max(1, Number(d.turnsRemaining || 1));
+                    const expectedInstallment = LoanMath.scheduledPayment(d.principal, d.interestRate, turnsLeft);
+                    const expectedInterest = LoanMath.interestDue(d.principal, d.interestRate);
+                    const expectedNext = LoanMath.autopayPayment(d.principal, d.interestRate, turnsLeft, d.autopay || 'pay_down');
+                    if (d.installment !== undefined && Math.abs(Number(d.installment) - expectedInstallment) > 0.02) {
+                        out.push(`${name} loan installment: server ${d.installment} vs LoanMath ${expectedInstallment}`);
+                    }
+                    if (d.interestDue !== undefined && Math.abs(Number(d.interestDue) - expectedInterest) > 0.02) {
+                        out.push(`${name} loan interestDue: server ${d.interestDue} vs LoanMath ${expectedInterest}`);
+                    }
+                    if (d.nextPayment !== undefined && Math.abs(Number(d.nextPayment) - expectedNext) > 0.02) {
+                        out.push(`${name} loan nextPayment: server ${d.nextPayment} vs LoanMath ${expectedNext}`);
+                    }
+                }
+            }
+            return out;
+        }).catch(() => []);
+        for (const msg of mismatches) {
+            if (this.invariantSeen.has(msg)) continue;
+            this.invariantSeen.add(msg);
+            this.ctx.finding({ severity: 'high', category: 'state', seat, title: 'Client LoanMath mirror disagrees with server loan fields', detail: msg });
+        }
+    }
+
+    // Captures browser TurnEndOutlook right before clicking End Turn when state version matches server.
+    async captureTurnEndOutlook(seat, serverVersion) {
+        return seat.page.evaluate(expectedV => {
+            if (typeof TurnEndOutlook === 'undefined' || typeof currentGame === 'undefined' || !currentGame || currentGame.state_version !== expectedV) return null;
+            const s = currentGame.game_state;
+            const me = s.players[s.currentPlayerIndex];
+            if (!me || me.bankrupt) return null;
+            const hasInterest = (me.debts || []).length > 0 || Number(s.bankruptcyClaims?.[me.userId]?.unpaidAmount || 0) > 0;
+            const player = TurnEndOutlook.forPlayer(s, me);
+            const companies = TurnEndOutlook.forCompanies(s, me);
+            if (!hasInterest && !companies.length) return null;
+            return { userId: me.userId, name: me.name, player, companies };
+        }, serverVersion).catch(() => null);
+    }
+
+    // Compares TurnEndOutlook prediction against actual server state right after End Turn.
+    verifyTurnEndOutlook(seat, beforeEnd, snap) {
+        const after = this.server();
+        // Skip comparison if multiple actions occurred (e.g., an intervening off-turn payment/trade).
+        if (after.version !== beforeEnd.version + 1) return;
+        const pAfter = after.state.players.find(p => p.userId === snap.userId);
+        if (!pAfter) return;
+        const expectedBankrupt = !!snap.player.goesBankrupt;
+        const actualBankrupt = !!pAfter.bankrupt;
+        if (expectedBankrupt !== actualBankrupt) {
+            const detail = `${snap.name}: TurnEndOutlook predicted bankrupt=${expectedBankrupt} (cashAfter $${snap.player.cashAfter.toFixed(2)}), server bankrupt=${actualBankrupt} (cash $${Number(pAfter.cash).toFixed(2)})`;
+            if (!this.invariantSeen.has(detail)) {
+                this.invariantSeen.add(detail);
+                this.ctx.finding({ severity: 'high', category: 'state', seat, title: 'Client TurnEndOutlook bankruptcy prediction disagreed with server', detail });
+            }
+            return;
+        }
+        if (!actualBankrupt && Math.abs(Number(pAfter.cash) - Number(snap.player.cashAfter)) > 0.02) {
+            const detail = `${snap.name}: TurnEndOutlook predicted cash $${Number(snap.player.cashAfter).toFixed(2)}, server has $${Number(pAfter.cash).toFixed(2)}`;
+            if (!this.invariantSeen.has(detail)) {
+                this.invariantSeen.add(detail);
+                this.ctx.finding({ severity: 'high', category: 'state', seat, title: 'Client TurnEndOutlook cash prediction disagreed with server', detail });
+            }
+            return;
+        }
+        for (const co of snap.companies || []) {
+            const cAfter = (after.state.corporations || []).find(c => c.ticker === co.ticker && c.status !== 'merged');
+            if (!cAfter) continue;
+            if (!!co.goesInsolvent !== !!cAfter.insolvent) {
+                const detail = `${co.ticker}: TurnEndOutlook predicted insolvent=${!!co.goesInsolvent}, server insolvent=${!!cAfter.insolvent}`;
+                if (!this.invariantSeen.has(detail)) {
+                    this.invariantSeen.add(detail);
+                    this.ctx.finding({ severity: 'high', category: 'state', seat, title: 'Client TurnEndOutlook company insolvency prediction disagreed with server', detail });
+                }
+                return;
+            }
+            if (!cAfter.insolvent && Math.abs(Number(cAfter.cash) - Number(co.cashAfter)) > 0.02) {
+                const detail = `${co.ticker}: TurnEndOutlook predicted cash $${Number(co.cashAfter).toFixed(2)}, server has $${Number(cAfter.cash).toFixed(2)}`;
+                if (!this.invariantSeen.has(detail)) {
+                    this.invariantSeen.add(detail);
+                    this.ctx.finding({ severity: 'high', category: 'state', seat, title: 'Client TurnEndOutlook company cash prediction disagreed with server', detail });
+                }
+                return;
+            }
+        }
+        this.ctx.markUi('ui.mirror-parity');
     }
 
     async finish() {
@@ -1207,6 +1381,7 @@ class Autoplay {
                 this.ctx.finding({ severity: 'high', category: 'ui', seat, title: 'Game over, but this player never saw the Game Over screen', detail: '' });
             }
             await this.ctx.shot(seat, 'game-over');
+            if (seat.index <= 2) await uxAuditPage(this.ctx, seat.page, `game-over-${seat.device}`, { seat });
         }
         if (this.server().state.ended) await this.checkStandingsAfterReload();
         this.runInvariants('game end');
