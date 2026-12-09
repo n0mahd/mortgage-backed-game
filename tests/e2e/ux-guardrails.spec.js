@@ -84,7 +84,9 @@ test.describe('UX and security guardrails', () => {
         const tokens = fs.readFileSync(path.join(ROOT, 'src/css/tokens.css'), 'utf8');
         expect(tokens).toContain('color-scheme: only light');
         expect(tokens).not.toMatch(/prefers-color-scheme:\s*dark/);
-        expect(fs.readFileSync(path.join(ROOT, 'src/css/style.css'), 'utf8')).not.toMatch(/prefers-color-scheme:\s*dark/);
+        for (const cssFile of ['src/css/base.css', 'src/css/game.css']) {
+            expect(fs.readFileSync(path.join(ROOT, cssFile), 'utf8'), cssFile).not.toMatch(/prefers-color-scheme:\s*dark/);
+        }
 
         await page.goto(`${BASE}/index.html`);
         expect((await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).split(' ').sort()).toEqual(['light', 'only']);

@@ -267,6 +267,7 @@
 
     function open() {
         global.closeModal?.('corporationModal');
+        global.showSheetError?.('rulesModal', '');
         render();
         global.openModal?.('rulesModal');
         updateVoteBadge();
@@ -328,32 +329,32 @@
     async function send() {
         if (!draft) return;
         const { rule, value } = draft;
+        global.showSheetError?.('rulesModal', '');
         const result = await global.submitGameAction('propose_rule_change', { rule, value }, {
             errorText: "Couldn't send the proposal. Nothing changed.",
-            showError: message => global.showMarketStatus(message, 'error'),
         });
         if (result) {
             draft = null;
-            global.showMarketStatus('Proposal sent. Everyone has to agree.', 'success');
+            global.showToast?.('Proposal sent. Everyone has to agree.', 'success');
         }
         render();
     }
 
     async function vote(approve, proposalId) {
+        global.showSheetError?.('rulesModal', '');
         const result = await global.submitGameAction('vote_rule_change', { approve, proposalId }, {
             errorText: "Couldn't record your vote. Nothing changed.",
-            showError: message => global.showMarketStatus(message, 'error'),
         });
-        if (result) global.showMarketStatus(approve ? 'You voted yes.' : 'You voted no. The proposal is closed.', 'info');
+        if (result) global.showToast?.(approve ? 'You voted yes.' : 'You voted no. The proposal is closed.', 'info');
         render();
     }
 
     async function withdraw() {
+        global.showSheetError?.('rulesModal', '');
         const result = await global.submitGameAction('withdraw_rule_change', {}, {
             errorText: "Couldn't withdraw the proposal. Nothing changed.",
-            showError: message => global.showMarketStatus(message, 'error'),
         });
-        if (result) global.showMarketStatus('Proposal withdrawn.', 'info');
+        if (result) global.showToast?.('Proposal withdrawn.', 'info');
         render();
     }
 

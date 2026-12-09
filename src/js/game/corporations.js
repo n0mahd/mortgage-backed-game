@@ -589,6 +589,10 @@ async function buyShares(corpId) {
     const gameState = currentGame.game_state;
     const corp = gameState.corporations.find(c => c.id === corpId);
     if (!corp) return;
+    if (ShareDeals.isMerged(corp)) {
+        showSheetError('corporationModal', `${corp.ticker} merged into ${mergedIntoLabel(corp)}, so it has no shares to sell.`);
+        return;
+    }
     if (ShareDeals.isClosed(corp)) {
         showSheetError('corporationModal', `${corp.ticker} went bust, so it has no shares to sell.`);
         return;

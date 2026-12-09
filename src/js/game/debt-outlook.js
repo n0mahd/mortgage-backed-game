@@ -88,7 +88,7 @@ function renderOutlookCard(borrower) {
     let advice = '';
     let actions = '';
     if (outlook.failing) {
-        const consequence = corp ? `${corp.ticker} goes bust` : 'you go bankrupt';
+        const consequence = corp ? `${escapeHtml(corp.ticker)} goes bust` : 'you go bankrupt';
         advice = `<p class="outlook-advice">Short ${formatMoney(outlook.shortfall)}: ${consequence} at End Turn. Refinance or borrow ${formatMoney(outlook.shortfall)}.</p>`;
         if (canMakeAnytimeMove()) {
             const key = escapeHtml(borrower.key);
@@ -145,7 +145,7 @@ function renderDebtPreview(containerId, borrower, changes, problem = '') {
         outlookRow('Total owed', change(before.owed, after.owed)),
         outlookRow('Cash after End Turn', `${signedMoney(after.cashAfter)} ${after.failing ? '✗' : '✓'}`, 'is-total'),
     ];
-    const consequence = borrower.corp ? `${borrower.corp.ticker} would go bust` : 'you would go bankrupt';
+    const consequence = borrower.corp ? `${escapeHtml(borrower.corp.ticker)} would go bust` : 'you would go bankrupt';
     let verdict = after.failing
         ? `<p class="outlook-advice">Still ${formatMoney(after.shortfall)} short: ${consequence} at End Turn.</p>`
         : '';
@@ -179,7 +179,7 @@ function borrowingLimitHtml(account, corp, replacedOwed = 0, adding = 0) {
     const available = borrowingAvailable(account, replacedOwed);
     const after = owed + Math.max(0, adding);
     const pct = value => (worth > 0 ? Math.round((value / worth) * 100) : 0);
-    const whose = corp ? `${corp.ticker} owns` : 'you own';
+    const whose = corp ? `${escapeHtml(corp.ticker)} owns` : 'you own';
     const over = after > Number(borrowing.limit || 0) + 0.005;
     return `
         <div class="leverage-gauge${over ? ' is-over' : ''}">

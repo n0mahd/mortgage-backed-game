@@ -163,4 +163,38 @@ describe('Games HTTP API', () => {
         const supVote = await request(app).post(`/api/games/${gameId}/actions`).set(auth(user3.token)).send(actPayload('support_chairman_vote', { corpId: 'corp-1', voteId }, 3)).expect(200);
         expect(supVote.body.game.game_state.corporations[0]).toMatchObject({ chairmanId: user2.id, chairmanName: 'Bob' });
     });
+
+    test('client HTTP payloads strip chanceCards, communityChestCards, and gameLog while SQLite retains them', async () => {
+        addRoomMemberFixture(db, room.id, user2.id, 'Bob');
+        const created = await request(app).post('/api/games').set(auth(user1.token)).send({ room_id: room.id }).expect(200);
+        const gameId = created.body.id;
+
+        const assertStripped = gameState => {
+            expect(gameState).not.toHaveProperty('chanceCards');
+            expect(gameState).not.toHaveProperty('communityChestCards');
+            expect(gameState).not.toHaveProperty('gameLog');
+        };
+        assertStripped(created.body.game_state);
+
+        const byId = await request(app).get(`/api/games/${gameId}`).set(auth(user1.token)).expect(200);
+        assertStripped(byId.body.game_state);
+
+        const byRoom = await request(app).get(`/api/games/by-room/${room.id}`).set(auth(user1.token)).expect(200);
+        assertStripped(byRoom.body.game_state);
+
+        const rolled = await request(app).post(`/api/games/${gameId}/actions`).set(auth(user1.token))
+            .send(actPayload('roll_dice', {}, 0, 'proj-roll-1')).expect(200);
+        assertStripped(rolled.body.game.game_state);
+
+        // Idempotent replay stays stripped too
+        const replayed = await request(app).post(`/api/games/${gameId}/actions`).set(auth(user1.token))
+            .send(actPayload('roll_dice', {}, 0, 'proj-roll-1')).expect(200);
+        assertStripped(replayed.body.game.game_state);
+
+        // SQLite retains the full authoritative state
+        const raw = JSON.parse(db.prepare('SELECT game_state FROM games WHERE id = ?').get(gameId).game_state);
+        expect(Array.isArray(raw.chanceCards) && raw.chanceCards.length).toBeGreaterThan(0);
+        expect(Array.isArray(raw.communityChestCards) && raw.communityChestCards.length).toBeGreaterThan(0);
+        expect(Array.isArray(raw.gameLog) && raw.gameLog.length).toBeGreaterThan(0);
+    });
 });

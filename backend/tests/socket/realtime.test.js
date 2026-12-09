@@ -126,6 +126,13 @@ describe('Socket.IO realtime', () => {
             .send({ actionId: 'sock-act-1', type: 'end_turn', payload: {}, expectedVersion: 0 }).expect(200);
         const update = await updateP;
         expect(update.game_state.currentPlayerIndex).toBe(1);
+        expect(update.game_state).not.toHaveProperty('chanceCards');
+        expect(update.game_state).not.toHaveProperty('communityChestCards');
+        expect(update.game_state).not.toHaveProperty('gameLog');
+        const raw = JSON.parse(db.prepare('SELECT game_state FROM games WHERE id = ?').get(gameId).game_state);
+        expect(Array.isArray(raw.chanceCards) && raw.chanceCards.length).toBeGreaterThan(0);
+        expect(Array.isArray(raw.communityChestCards) && raw.communityChestCards.length).toBeGreaterThan(0);
+        expect(Array.isArray(raw.gameLog) && raw.gameLog.length).toBeGreaterThan(0);
         await joinRoom(c2, room2.id);
         expect(leaked).toBe(false);
         [c1, c2].forEach(c => c.disconnect());

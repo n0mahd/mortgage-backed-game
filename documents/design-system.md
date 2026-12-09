@@ -3,8 +3,8 @@
 The visual and interaction rules for every screen of Mortgage Backed Monopoly. The palette, voice, and
 brand rationale come from `documents/brand-book.md`; this page covers how they become UI.
 
-- Tokens: `src/css/tokens.css`. Load it before `src/css/style.css` on every page.
-- Components: `src/css/style.css` (one stylesheet for all pages).
+- Tokens: `src/css/tokens.css`. Load it before `src/css/base.css` on every page.
+- Components: `src/css/base.css` (shared shell, forms, sheets, auth/lobby/waiting/landing on every page) and `src/css/game.css` (game, board, market, and tabletop on `game.html`, `hotseat.html`, and `design-system.html`).
 - Presentation helpers: `src/js/ui.js` (`formatMoney`, `playerInitials`, `renderDicePair`, `showToast`, `escapeHtml`, `copyText`),
   and the dialog helpers (`setupDialogs`, `openDialog`, `confirmDialog`, `promptDialog`, `showSheetError`, `reportActionError`).
 - Specimen: `design-system.html` renders every component against real tokens.
@@ -74,7 +74,7 @@ Rules:
 
 - Mobile first: one column, `--page-max` 560px. At 900px and up the tab bar becomes a segmented control
   under the app bar and the game becomes two columns (turn on the left, players on the right).
-- **Desktop split tabletop** (1024px and up, section 20 of `style.css`): the live board fills the left
+- **Desktop split tabletop** (1024px and up, in `src/css/game.css`): the live board fills the left
   and the chosen tab (Game, Market or Recent events) is the rail on the right, one column. The Board tab
   still opens the full board with its players and events. `game.js` keeps `body[data-section]` on the
   chosen tab. The board's own Roll button hides in the split (the rail's dock has it).
@@ -347,7 +347,7 @@ be stuck or make a costly mistake.
 ## Building new UI
 
 1. Use existing classes before writing CSS. Add new component CSS to the matching section of
-   `style.css`, using tokens only (no raw hex, no inline styles except data-driven colors such as
+   `src/css/base.css` or `src/css/game.css`, using tokens only (no raw hex, no inline styles except data-driven colors such as
    `--property-color` or `--token-color`).
 2. Turn actions go in `renderActionButtons()`; optional moves go in the move tools (`renderMoveTools()`); host-only controls go
    in `renderHostPanel()`. New dialogs are a `.modal` with a `.modal-header` and a `.sheet-actions` row

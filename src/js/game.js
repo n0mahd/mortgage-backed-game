@@ -392,9 +392,7 @@ function renderGameState(gameState) {
     `;
 
     document.body.classList.toggle('has-double-dock', !!gameContent.querySelector('.turn-dock .dock-row + .dock-row'));
-    if (document.getElementById('rulesModal')?.classList.contains('active')) {
-        RuleProposals.render();
-    }
+    RuleProposals.render();
     updateTabAlerts();
 }
 

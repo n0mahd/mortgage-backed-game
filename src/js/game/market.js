@@ -1268,12 +1268,19 @@ async function acceptTradeOffer(offerId) {
 }
 
 async function cancelTradeOffer(offerId) {
+    const offer = tradeOfferById(offerId);
     await submitGameAction('cancel_trade', { offerId }, {
         errorText: "Couldn't update the offer. Nothing changed.",
         showError: showMarketError,
-        onSaved: result => showMarketStatus(actionEventsInclude(result, 'trade_offer_expired')
-            ? 'That offer expired.'
-            : 'Offer withdrawn.', 'success'),
+        onSaved: result => {
+            if (actionEventsInclude(result, 'trade_offer_expired')) {
+                showMarketStatus('That offer expired.', 'success');
+                return;
+            }
+            const declined = (result?.events || []).some(e => e.type === 'trade_offer_canceled' && e.data?.status === 'declined')
+                || (!!offer && offer.proposedById !== currentUser.id);
+            showMarketStatus(declined ? 'Offer declined.' : 'Offer withdrawn.', 'success');
+        },
     });
 }
 

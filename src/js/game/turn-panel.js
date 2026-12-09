@@ -138,10 +138,17 @@ function hoodSquareDetail(gameState, square, property) {
 }
 
 function renderNeighborhood(gameState, focusPlayer) {
-    if (!focusPlayer || gameState.ended) return '';
+    if (!focusPlayer || gameState.ended) {
+        hoodOpenPosition = null;
+        return '';
+    }
     const center = Number(focusPlayer.position || 0);
-    const tiles = [-2, -1, 0, 1, 2].map(offset => {
-        const position = (center + offset + 40) % 40;
+    const positions = [-2, -1, 0, 1, 2].map(offset => (center + offset + 40) % 40);
+    if (hoodOpenPosition !== null && !positions.includes(hoodOpenPosition)) {
+        hoodOpenPosition = null;
+    }
+    const tiles = [-2, -1, 0, 1, 2].map((offset, idx) => {
+        const position = positions[idx];
         const square = BOARD_SQUARES[position];
         const property = getSquareProperty(square, gameState);
         const here = gameState.players.filter(p => !p.bankrupt && Number(p.position || 0) === position);
