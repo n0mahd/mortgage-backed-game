@@ -22,7 +22,7 @@ function snapshotInPage({ maxTextChars }) {
     const activeSection = document.querySelector('.section.active');
     const scopes = modal
         ? [modal]
-        : [document.querySelector('.header'), document.querySelector('.nav-tabs'), activeSection]
+        : [document.querySelector('.app-bar, .header'), document.querySelector('.nav-tabs'), activeSection]
             .filter(Boolean);
     const scopeRoots = scopes.length && document.querySelector('.nav-tabs') ? scopes : [document.body];
 
@@ -107,10 +107,11 @@ function snapshotInPage({ maxTextChars }) {
         }
     } catch {}
 
-    const toasts = [...document.querySelectorAll('body > div')]
-        .filter(el => el.style && el.style.position === 'fixed' && el.style.zIndex === '9999' && visible(el))
-        .map(el => clean(el.innerText));
-    const statuses = [...document.querySelectorAll('[role="status"], .error-message.active, .market-status')]
+    const toasts = [...document.querySelectorAll('#toast-region .toast, body > div')]
+        .filter(el => (el.classList?.contains('toast') || (el.style && el.style.position === 'fixed' && el.style.zIndex === '9999')) && visible(el))
+        .map(el => clean(el.innerText))
+        .filter(Boolean);
+    const statuses = [...document.querySelectorAll('[role="status"], [role="alert"].sheet-error, .error-message.active, .market-status')]
         .filter(visible).map(el => clean(el.innerText)).filter(Boolean);
 
     return {

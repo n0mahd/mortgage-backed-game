@@ -607,7 +607,7 @@ async function inGame(j, p, { timeout = 20000 } = {}) {
 }
 
 async function startGame(j, host, players) {
-    await j.see(host, '#start-game-btn:not([disabled])', /Start Game/, { what: 'an enabled Start Game button' });
+    await j.see(host, '#start-game-btn:not([disabled])', /Start game/i, { what: 'an enabled Start game button' });
     await j.click(host, '#start-game-btn');
     await Promise.all(players.map(p => inGame(j, p)));
 }
@@ -646,6 +646,27 @@ async function usable(loc) {
     } catch {
         return false;
     }
+}
+
+// Accepts or cancels the in-app #confirmDialog sheet (replaced native confirm()/prompt()).
+async function confirmInApp(j, p, { accept = true, value, expectText } = {}) {
+    const dialog = p.page.locator('#confirmDialog.active');
+    try {
+        await dialog.waitFor({ state: 'visible', timeout: 8000 });
+    } catch {
+        j.fail(`${p.name}: expected in-app confirmation dialog (#confirmDialog.active) to appear`);
+    }
+    if (expectText !== undefined) {
+        const text = await dialog.innerText();
+        if (!textMatches(text, expectText)) {
+            j.fail(`${p.name}: expected confirmation dialog to say "${expectText}", got "${text.replace(/\s+/g, ' ').slice(0, 200)}"`);
+        }
+    }
+    if (value !== undefined) {
+        await dialog.locator('#confirmDialogInput').fill(String(value));
+    }
+    await dialog.locator(accept ? '[data-confirm-ok]' : '[data-dialog-cancel]').click();
+    await dialog.waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
 }
 
 // Clicks and waits for this page's game version to move (or an alert refusal).
@@ -1131,7 +1152,7 @@ const JOURNEYS = [
             const other = await j.person('Gia-other', { device: 'phone' });
             await j.goto(other, `/game.html?room=${roomId}`);
             await j.url(other, /index\.html\?signin=game/);
-            await j.see(other, '#signed-out-notice', 'Play on another device');
+            await j.see(other, '#signed-out-notice', /device code/i);
             await j.see(other, '#transfer-code');
             await j.shot(other, 'signed-out-notice');
             await j.layout(other, 'Home page (signed-out game link)');
@@ -1386,7 +1407,7 @@ const JOURNEYS = [
             j.say('the host sees them arrive without reloading');
             await j.see(host, '#players-list', 'Gia', { timeout: 8000 });
             await j.see(host, '#player-count', '2/4 players');
-            await j.see(host, '#start-game-btn:not([disabled])', 'Start Game (2 players)');
+            await j.see(host, '#start-game-btn:not([disabled])', /Start game · 2 players/i);
             if (!(await j.me(guest)).is_anonymous) j.fail('Joining by code from a fresh browser did not make a guest');
             await j.shot(guest, 'waiting-room-guest');
             await j.layout(guest, 'Waiting room (guest)');
@@ -1488,11 +1509,12 @@ const JOURNEYS = [
             await joinRoom(j, leaver, code);
             await j.see(host, '#players-list', 'Lea');
             j.say('Leave, but cancel the confirm first');
-            leaver.dismissNextConfirm = true;
             await j.click(leaver, '#leave-room-btn');
+            await confirmInApp(j, leaver, { accept: false });
             await sleep(500);
             if (!/waiting\.html\?room=/.test(leaver.page.url())) j.fail('Cancelling the Leave confirm still left the room');
             await j.click(leaver, '#leave-room-btn');
+            await confirmInApp(j, leaver, { accept: true });
             await j.url(leaver, /index\.html|\/$/);
             await j.gone(host, '#players-list', 'Lea', { what: "the host's player list", timeout: 8000 });
             await j.see(host, '#player-count', '1/3 players');
@@ -1707,14 +1729,15 @@ const JOURNEYS = [
             const again = await j.mcpOk('join_game', { agent_key: invite.key });
             if (again.joined) j.fail('A second join_game said it joined again');
             j.say('rename');
-            host.nextPromptValue = 'Claude B';
             await j.click(host, '[data-agent-seat-rename]');
+            await confirmInApp(j, host, { value: 'Claude B' });
             await j.see(host, '#players-list', 'Claude B');
             await j.see(host, '.agent-invite-row strong', 'Claude B');
             const named = await j.mcpOk('get_game_state', { agent_key: invite.key });
             if (!JSON.stringify(named.room || {}).includes('Claude B')) j.fail(`The agent does not see its new name: ${JSON.stringify(named.room).slice(0, 200)}`);
             j.say('revoke the joined agent');
             await j.click(host, '[data-agent-seat-revoke]');
+            await confirmInApp(j, host);
             await j.gone(host, '#players-list', 'Claude B');
             const revoked = await j.mcp('get_game_state', { agent_key: invite.key });
             if (!revoked.isError || !/Invalid or revoked/.test(revoked.text)) j.fail(`A revoked key still works: ${JSON.stringify(revoked).slice(0, 200)}`);
@@ -1723,6 +1746,7 @@ const JOURNEYS = [
             await closeInvite(j, host);
             await j.see(host, '.agent-invite-row', 'Not joined');
             await j.click(host, '[data-agent-seat-revoke]');
+            await confirmInApp(j, host);
             await j.gone(host, '.agent-invite-row');
             const late = await j.mcp('join_game', { agent_key: pending.key });
             if (!late.isError) j.fail('A key revoked before joining still joined');
@@ -1767,7 +1791,7 @@ const JOURNEYS = [
             await j.see(host, '#players-list', 'Giskard');
             host.offline = false;
             j.note(`Joined shown ${((Date.now() - started) / 1000).toFixed(1)}s after the page came back`);
-            await j.see(host, '#start-game-btn:not([disabled])', /Start Game/);
+            await j.see(host, '#start-game-btn:not([disabled])', /Start game/i);
             await j.shot(host, 'joined-after-return');
         },
     },
@@ -1856,7 +1880,8 @@ const JOURNEYS = [
 
             j.say('host proposes a rule change; agent wait_for_turn wakes on rule_vote_for_you and approves via MCP');
             const waitRule = j.mcp('wait_for_turn', { agent_key: invite.key, timeout_seconds: 25 });
-            await host.page.locator('#marketTab-rules').click();
+            await j.click(host, '#rules-btn');
+            await j.see(host, '#rulesModal.active');
             await j.click(host, '#ruleProposalsPane [data-game-action="rule-start"]');
             await j.click(host, '#ruleProposalsPane [data-game-action="rule-adjust"][data-delta="1"]');
             await j.click(host, '#ruleProposalsPane [data-game-action="rule-review"]');
@@ -1866,6 +1891,8 @@ const JOURNEYS = [
             if (wokeRule.body.woke_because !== 'rule_vote_for_you') j.fail(`Expected rule_vote_for_you wakeup, got ${wokeRule.body.woke_because}`);
             await j.mcpOk('take_action', { agent_key: invite.key, type: 'vote_rule_change', payload: { approve: true } });
             await caughtUp(j, host, roomId);
+            await j.click(host, '#rulesModal [data-close-modal="rulesModal"]');
+            await j.gone(host, '#rulesModal.active');
             if (Number(j.game(roomId).state.settings.passGoAmount) !== 300) {
                 j.fail(`Pass GO did not update to $300 after agent voted yes (got ${j.game(roomId).state.settings.passGoAmount})`);
             }
@@ -1924,10 +1951,10 @@ const JOURNEYS = [
                 keys.push(invite.key);
             }
             await j.see(host, '#players-list', 'Claude B');
-            await j.see(host, '#start-game-btn', 'Start Game (2 players)');
+            await j.see(host, '#start-game-btn', /Start game · 2 players/i);
             await j.click(host, '#start-game-btn');
             await inGame(j, host);
-            await j.see(host, '.moves', 'Watching');
+            await j.see(host, '.moves', /watching/i);
             if (await j.visible(host, '[data-game-action="roll-dice"]')) j.fail('The watching host has a Roll Dice button');
             await j.see(host, '.host-panel', 'Host controls');
             await j.shot(host, 'watching-host');
@@ -1945,6 +1972,7 @@ const JOURNEYS = [
             await gameTab(host);
             j.say('host pauses');
             await j.click(host, '[data-game-action="host-pause"]');
+            await confirmInApp(j, host);
             await j.see(host, '[data-game-action="host-resume"]');
             const paused = await j.mcpOk('get_game_state', { agent_key: keys[0] });
             if (paused.status !== 'paused' && !paused.paused) j.fail(`Agent's view while paused: ${paused.status}`);
@@ -1961,6 +1989,7 @@ const JOURNEYS = [
             j.say('host ends the game');
             const wait = j.mcp('wait_for_turn', { agent_key: keys[0], timeout_seconds: 30 });
             await j.click(host, '[data-game-action="host-end"]');
+            await confirmInApp(j, host);
             await j.see(host, '#winnerModal');
             await j.shot(host, 'game-over');
             const w = await wait;
@@ -1988,6 +2017,7 @@ const JOURNEYS = [
             const row = await j.see(host, '.manage-player-row', 'Claude K');
             await j.see(host, row.locator('.badge'), 'AI');
             await row.getByRole('button', { name: 'New key' }).click();
+            await confirmInApp(j, host);
             await j.see(host, '#manageAgentKeyModal');
             await host.page.waitForFunction(() => /mbagent_/.test(document.getElementById('manage-agent-key-prompt')?.value || ''), null, { timeout: 10000 });
             const prompt = await host.page.locator('#manage-agent-key-prompt').inputValue();
@@ -2130,9 +2160,9 @@ const JOURNEYS = [
             await openManage(j, host, roomId);
             const row = host.page.locator('.manage-player-row', { hasText: 'Gia' });
             await row.getByRole('button', { name: 'Make host' }).click();
+            await confirmInApp(j, host, { expectText: /needs an account/ });
             await j.see(host, '#manage-transfer', 'Host offer sent to Gia');
             await j.see(host, row, 'Offer sent');
-            if (!host.dialogs.some(d => d.type === 'confirm' && /needs an account/.test(d.message))) j.fail('Make host did not explain that an account is needed');
             await j.shot(host, 'offer-sent');
             j.say('guest sees the offer in My games');
             await j.click(guest, '.app-bar-back');
@@ -2170,6 +2200,7 @@ const JOURNEYS = [
             j.say('the new host can pause');
             await gameTab(guest);
             await j.click(guest, '[data-game-action="host-pause"]');
+            await confirmInApp(j, guest);
             await j.see(guest, '[data-game-action="host-resume"]');
             await j.click(guest, '[data-game-action="host-resume"]');
         },
@@ -2181,6 +2212,7 @@ const JOURNEYS = [
             const manager = await j.tab(host);
             await openManage(j, manager, roomId);
             await manager.page.locator('.manage-player-row', { hasText: 'Gia' }).getByRole('button', { name: 'Make host' }).click();
+            await confirmInApp(j, manager);
             await j.see(manager, '#manage-transfer', 'Host offer sent');
             const gTab = await j.tab(guest);
             await j.goto(gTab, '/lobby.html');
@@ -2203,6 +2235,7 @@ const JOURNEYS = [
                     await gameTab(host);
                     const dialogs = host.dialogs.length;
                     await j.click(host, '[data-game-action="host-pause"]');
+                    await confirmInApp(j, host);
                     await sleep(2500);
                     const seen = host.dialogs.slice(dialogs).map(d => `${d.type}: ${d.message}`).join(' | ');
                     const snap = await host.page.evaluate(snapshotInPage, { maxTextChars: 200 }).catch(() => ({ toasts: [], statuses: [] }));
@@ -2229,6 +2262,7 @@ const JOURNEYS = [
             const row = host.page.locator('.manage-player-row', { hasText: 'Ana' });
             j.say('offer, then cancel');
             await row.getByRole('button', { name: 'Make host' }).click();
+            await confirmInApp(j, host);
             await j.see(host, '#manage-transfer', 'Host offer sent to Ana');
             await j.see(ana, '.host-offer', 'offered to make you host', { timeout: 10000, what: 'the offer, live on My games' });
             await host.page.locator('[data-manage-cancel-transfer]').click();
@@ -2238,6 +2272,7 @@ const JOURNEYS = [
             await j.gone(ana, '#host-offers-section', null, { timeout: 10000, what: 'the cancelled offer on My games' });
             j.say('offer again, Ana declines');
             await row.getByRole('button', { name: 'Make host' }).click();
+            await confirmInApp(j, host);
             await j.see(host, '#manage-transfer', 'Host offer sent to Ana');
             const offer = await j.see(ana, '.host-offer', 'offered to make you host', { timeout: 10000 });
             await offer.getByRole('button', { name: 'Decline' }).click();
@@ -2264,6 +2299,7 @@ const JOURNEYS = [
             if (await j.visible(guest, '.host-panel')) j.fail('A non-host sees Host controls');
             j.say('pause');
             await j.click(host, '[data-game-action="host-pause"]');
+            await confirmInApp(j, host);
             await j.see(guest, '#pausePanel', 'paused the game', { timeout: 8000 });
             if (await usable(button(guest, 'roll-dice')) || await usable(button(host, 'roll-dice'))) j.fail('Roll Dice is usable while paused');
             await j.shot(guest, 'paused-guest');
@@ -2274,6 +2310,7 @@ const JOURNEYS = [
             await playTurns(j, [host, guest], 1);
             j.say('end');
             await j.click(host, '[data-game-action="host-end"]');
+            await confirmInApp(j, host);
             for (const p of [host, guest]) await j.see(p, '#winnerModal', null, { timeout: 10000, what: 'the Game Over dialog' });
             await j.shot(guest, 'game-over');
             await j.goto(host, '/lobby.html');
@@ -2526,8 +2563,8 @@ const JOURNEYS = [
             await j.goto(guest, '/lobby.html');
             await sleep(500);
             const since = j.pushCount(guest);
-            await host.page.locator('.nav-tab[data-section="market"]').click();
-            await host.page.locator('#marketTab-rules').click();
+            await j.click(host, '#rules-btn');
+            await j.see(host, '#rulesModal.active');
             await j.click(host, '#ruleProposalsPane [data-game-action="rule-start"]');
             await j.click(host, '#ruleProposalsPane [data-game-action="rule-adjust"][data-delta="1"]');
             await j.click(host, '#ruleProposalsPane [data-game-action="rule-review"]');
@@ -2542,11 +2579,11 @@ const JOURNEYS = [
             await j.shot(guest, 'rule-vote-push-arrived');
             j.note(`Rule vote alert: "${shown.title}: ${shown.body}"`);
 
-            j.say('opening the alert lands in the game with the Market vote badge');
+            j.say('opening the alert lands in the game with the Rules pill vote dot');
             await j.goto(guest, push.payload.url);
             await inGame(j, guest);
             await caughtUp(j, guest, roomId);
-            await j.see(guest, '.nav-tab[data-section="market"] .tab-badge', null, { what: 'the Market rule-vote badge' });
+            await j.see(guest, '#rules-btn.has-vote', null, { what: 'the Rules pill vote dot' });
         },
     },
     {

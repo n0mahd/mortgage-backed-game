@@ -83,12 +83,29 @@ class Autoplay {
         if (!(await tab.getAttribute('class') || '').includes('active')) await tab.click();
     }
 
-    // pane: 'trade', 'payment', 'proposals', 'rules' or 'history' (the Market's tabs).
+    // pane: 'trade', 'payment', or 'proposals' (the Market's tabs; 'history' maps to 'proposals', 'rules' opens the Rules drawer).
     async marketTab(seat, pane) {
+        if (pane === 'rules') return this.openRules(seat);
         await this.closeModals(seat);
         const tab = seat.page.locator('.nav-tab[data-section="market"]');
         if (!(await tab.getAttribute('class') || '').includes('active')) await tab.click();
-        if (pane) await seat.page.locator(`#marketTab-${pane}`).click();
+        const mapped = pane === 'history' ? 'proposals' : pane;
+        if (mapped) await seat.page.locator(`#marketTab-${mapped}`).click();
+    }
+
+    async openRules(seat) {
+        await this.closeModals(seat);
+        await seat.page.locator('#rules-btn').click();
+        await seat.page.locator('#rulesModal.active').waitFor({ state: 'visible', timeout: 5000 });
+    }
+
+    // Accepts or cancels the in-app #confirmDialog sheet (replaced native confirm()/prompt()).
+    async confirmInApp(seat, { accept = true, value } = {}) {
+        const dialog = seat.page.locator('#confirmDialog.active');
+        await dialog.waitFor({ state: 'visible', timeout: 5000 });
+        if (value !== undefined) await dialog.locator('#confirmDialogInput').fill(String(value));
+        await dialog.locator(accept ? '[data-confirm-ok]' : '[data-dialog-cancel]').click();
+        await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
     }
 
     gameButton(seat, action) {
@@ -116,11 +133,20 @@ class Autoplay {
             await this.closeModals(seat);
             return { changed: false, failed: true };
         }
+        const readErr = () => seat.page.evaluate(() => {
+            const el = document.querySelector('.modal.active .sheet-error, #toast-region .toast-error');
+            return el ? (el.textContent || '').trim() : '';
+        }).catch(() => '');
+        const errBefore = allowRejection ? await readErr() : '';
         let changed = false;
         const deadline = Date.now() + waitMs;
         while (Date.now() < deadline) {
             if (await this.pageVersion(seat) > before) { changed = true; break; }
             if (seat.dialogs.slice(dialogsBefore).some(d => d.type === 'alert')) break;
+            if (allowRejection) {
+                const errNow = await readErr();
+                if (errNow && errNow !== errBefore) break;
+            }
             await sleep(150);
         }
         const ms = Date.now() - started;
@@ -148,7 +174,14 @@ class Autoplay {
 
     async closeModals(seat) {
         if (!seat.human) await declineStrayRejoin(this.ctx, seat);
-        const open = seat.page.locator('.modal.active:not(#winnerModal) [data-close-modal]');
+        const confirmCancel = seat.page.locator('#confirmDialog.active [data-dialog-cancel]');
+        try {
+            if (await confirmCancel.isVisible().catch(() => false)) {
+                await confirmCancel.click();
+                await seat.page.locator('#confirmDialog').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+            }
+        } catch {}
+        const open = seat.page.locator('.modal.active:not(#winnerModal) [data-close-modal], .modal.active:not(#winnerModal) .modal-close');
         try {
             const n = await open.count();
             for (let i = 0; i < n; i++) if (await open.nth(i).isVisible()) await open.nth(i).click();
@@ -381,18 +414,18 @@ class Autoplay {
     async voteOnRule(seat, proposal, approve, state) {
         const page = seat.page;
         await this.gameTab(seat);
-        // Away from Market › Rule proposals, the Market tab carries a 📜 badge.
-        const badge = page.locator('.nav-tab[data-section="market"] .tab-badge');
+        // Away from the Rules drawer, the Rules pill carries the .has-vote indicator.
+        const badge = page.locator('#rules-btn.has-vote');
         const badgeShown = await badge.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
         if (badgeShown) {
             await this.firstTime('rule-vote-badge', [seat], 'rule-vote-badge');
-            await this.marketTab(seat, 'rules');
+            await this.openRules(seat);
             if (!(await badge.count())) this.ctx.markUi('rules.vote-badge');
-            else this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: 'The vote badge stayed on Market with Rule proposals open', detail: '' });
+            else this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: 'The vote dot stayed on the Rules pill with the Rules drawer open', detail: '' });
         } else {
-            this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: 'No vote badge on the Market tab for a rule vote waiting on this player', detail: `${proposal.proposedByName}: ${proposal.rule} → ${proposal.value}` });
+            this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: 'No vote indicator on the Rules pill for a rule vote waiting on this player', detail: `${proposal.proposedByName}: ${proposal.rule} → ${proposal.value}` });
             await this.ctx.shot(seat, 'rule-vote-no-badge');
-            await this.marketTab(seat, 'rules');
+            await this.openRules(seat);
         }
         const button = page.locator(`#ruleProposalsPane [data-game-action="rule-vote"][data-approve="${approve}"]`);
         if (!(await this.usable(button))) {
@@ -568,7 +601,10 @@ class Autoplay {
                 }
                 this.ctx.log('    auction deadlock: harness cancels it as host to keep the game going');
                 await this.gameTab(host);
-                await this.act(host, 'host cancels stuck auction', () => this.gameButton(host, 'host-cancel-auction').click());
+                await this.act(host, 'host cancels stuck auction', async () => {
+                    await this.gameButton(host, 'host-cancel-auction').click();
+                    await this.confirmInApp(host);
+                });
                 continue;
             }
             if (!botBidders.length) {
@@ -580,7 +616,10 @@ class Autoplay {
             if (mode === 'host-cancel') {
                 const host = this.seats[0];
                 await this.gameTab(host);
-                await this.act(host, 'host cancels auction', () => this.gameButton(host, 'host-cancel-auction').click(), { allowRejection: true });
+                await this.act(host, 'host cancels auction', async () => {
+                    await this.gameButton(host, 'host-cancel-auction').click();
+                    await this.confirmInApp(host);
+                }, { allowRejection: true });
                 continue;
             }
             if (mode === 'timeout' && auction.highBidderId) {
@@ -728,8 +767,8 @@ class Autoplay {
         await this.gameButton(seat, 'open-debt').click();
         const modal = seat.page.locator('#debtModal');
         await modal.waitFor({ state: 'visible' });
+        await seat.page.locator('#debtTab-issue').click();
         await this.firstTime('debt-modal', [seat], 'debt-modal');
-        await seat.page.locator('#debtAction').selectOption('issue');
         const limit = withinLimit ? await this.borrowingLimit(seat) : null;
         if (withinLimit && !limit) {
             this.ctx.log(`    ${seat.name}: nothing left to borrow against`);
@@ -743,7 +782,7 @@ class Autoplay {
         await this.closeModals(seat);
     }
 
-    // Picks a loan term (5 to 30 turns, in steps of 5) in a term dropdown, at random unless given.
+    // Picks a loan term (5 to 30 turns, in steps of 5) via the visible term chips (backed by the select).
     async pickLoanTerm(seat, selectId, opts = {}) {
         const term = opts.term || 5 * (1 + Math.floor(this.rand() * 6));
         const select = seat.page.locator(`#${selectId}`);
@@ -753,16 +792,19 @@ class Autoplay {
             this.firstSeen.add(`terms-${selectId}`);
             this.ctx.finding({ severity: 'medium', category: 'ui', seat, title: `#${selectId} does not offer 5 to 30 turns in steps of 5`, detail: `options: ${offered}` });
         }
-        await select.selectOption(String(term));
+        const prefix = selectId.replace(/Term$/, '');
+        const chip = seat.page.locator(`[data-term-chip="${prefix}"][data-term="${term}"]`);
+        if (await this.usable(chip)) await chip.click();
+        else await select.selectOption(String(term));
         return term;
     }
 
-    // The first loan row on the Debt page's "Your loans" view, or null.
+    // The first loan row on the Debt page's "Active" view, or null.
     async openLoans(seat) {
         if (!(await this.usable(this.gameButton(seat, 'open-debt')))) return null;
         await this.gameButton(seat, 'open-debt').click();
         await seat.page.locator('#debtModal').waitFor({ state: 'visible' });
-        await seat.page.locator('#debtAction').selectOption('loans');
+        await seat.page.locator('#debtTab-loans').click();
         await this.firstTime('loan-list', [seat], 'loan-list');
         const row = seat.page.locator('#loanList .loan-row').first();
         return (await row.count()) ? row : null;
@@ -925,7 +967,10 @@ class Autoplay {
 
     async pauseAndResume(host) {
         await this.gameTab(host);
-        await this.act(host, 'pause game', () => this.gameButton(host, 'host-pause').click());
+        await this.act(host, 'pause game', async () => {
+            await this.gameButton(host, 'host-pause').click();
+            await this.confirmInApp(host);
+        });
         await this.firstTime('paused', this.seats.slice(0, 2), 'game-paused');
         await this.act(host, 'resume game', () => this.gameButton(host, 'host-resume').click());
     }
@@ -1018,7 +1063,8 @@ class Autoplay {
             await this.explore.maybeStage(seat, this.server().state);
         }
         await this.checkGameTab(seat).catch(err => this.ctx.log(`    (game tab check skipped: ${String(err.message || err).split('\n')[0]})`));
-        for (let step = 0; step < 25; step++) {
+        const maxSteps = this.explore ? 45 : 25;
+        for (let step = 0; step < maxSteps; step++) {
             await this.handleOffers();
             if (this.explore) {
                 await this.explore.handleVotes();
@@ -1178,7 +1224,7 @@ class Autoplay {
             if (/bankrupt/i.test(label)) await this.firstTime('liquidation', this.seats, 'after-bankruptcy');
             return 'done';
         }
-        this.ctx.finding({ severity: 'medium', category: 'stuck', seat, title: 'Turn took more than 25 steps', detail: '' });
+        this.ctx.finding({ severity: 'medium', category: 'stuck', seat, title: `Turn took more than ${maxSteps} steps`, detail: '' });
         return 'stuck';
     }
 
@@ -1369,7 +1415,10 @@ class Autoplay {
         if (!state.ended && this.endWithHost) {
             await this.closeModals(host);
             await this.gameTab(host);
-            await this.act(host, 'host ends game', () => this.gameButton(host, 'host-end').click());
+            await this.act(host, 'host ends game', async () => {
+                await this.gameButton(host, 'host-end').click();
+                await this.confirmInApp(host);
+            });
         }
         for (const seat of this.seats) {
             // A bankruptcy shows its summary first; the standings open when it's closed.

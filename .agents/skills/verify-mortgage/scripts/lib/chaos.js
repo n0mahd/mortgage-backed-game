@@ -11,7 +11,7 @@
 const { snapshotInPage } = require('./view');
 
 // Never chaos-click controls that end the session or the game for everyone.
-const DENY = /end game|back to lobby|log ?out|sign out|leave room|play on another device|copy link|copy code|cancel auction|host cancel|pause game|resume game/i;
+const DENY = /end game|back to lobby|my games|log ?out|sign out|leave room|play on another device|copy link|copy code|cancel auction|host cancel|pause game|resume game/i;
 
 // Values a person might type, with whether a game should refuse them as an amount.
 const JUNK = [
@@ -212,7 +212,7 @@ class Chaos {
             if (!(await bot.usable(bot.gameButton(seat, 'open-debt')))) return;
             await bot.gameButton(seat, 'open-debt').click();
             await p.locator('#debtModal').waitFor({ state: 'visible' });
-            await p.locator('#debtAction').selectOption(form === 'debt' ? 'issue' : 'loans');
+            await p.locator(`#debtTab-${form === 'debt' ? 'issue' : 'loans'}`).click();
             field = form === 'debt' ? '#loanAmount' : '#loanList .loan-row input[type="number"]';
             if (!(await p.locator(field).count())) return;
             await fillInputSafely(p.locator(field).first(), junk.value);

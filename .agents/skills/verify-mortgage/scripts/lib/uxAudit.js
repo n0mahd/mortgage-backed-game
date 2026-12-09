@@ -143,11 +143,12 @@ function inspectPageInDom() {
             }
         }
         if (getComputedStyle(navTabs).position === 'fixed' && !document.querySelector('.modal.active')) {
+            const remainingScroll = Math.max(0, document.documentElement.scrollHeight - (window.scrollY + vh));
             const ctas = document.querySelectorAll('.section.active button.btn-primary, .section.active button.btn-success, .section.active button.btn-danger');
             for (const btn of ctas) {
                 if (!isVisible(btn) || navTabs.contains(btn)) continue;
                 const br = btn.getBoundingClientRect();
-                if (br.top < nr.bottom && br.bottom > nr.top + 4 && br.bottom <= vh + 2) {
+                if (br.top < nr.bottom && br.bottom > nr.top + 4 && br.bottom <= vh + 2 && (br.bottom - remainingScroll) > nr.top + 4) {
                     navIssues.push(`${desc(btn)} occluded by fixed .nav-tabs`);
                     break;
                 }
@@ -170,8 +171,8 @@ function inspectPageInDom() {
         if (!hasDialogRole) a11yIssues.push(`${desc(activeModal)} missing role="dialog"`);
         if (!hasAriaModal) a11yIssues.push(`${desc(activeModal)} missing aria-modal="true"`);
 
-        const closeBtn = activeModal.querySelector('[data-close-modal], button[aria-label*="close" i], #cancel-create-room-btn, #set-password-cancel-btn, #agent-invite-close-btn, #manage-room-close-btn, #back-to-lobby-btn')
-            || [...activeModal.querySelectorAll('button')].find(b => /^(close|cancel|done|not now|ok|got it|×)$/i.test((b.innerText || '').trim()));
+        const closeBtn = activeModal.querySelector('[data-close-modal], [data-dialog-cancel], [data-decision="deny"], button[aria-label*="close" i], #cancel-create-room-btn, #set-password-cancel-btn, #agent-invite-close-btn, #manage-room-close-btn, #back-to-lobby-btn')
+            || [...activeModal.querySelectorAll('button')].find(b => /^(close|cancel|done|decline|not now|ok|got it|×)$/i.test((b.innerText || '').trim()));
         if (!closeBtn || !isVisible(closeBtn)) {
             a11yIssues.push(`${desc(activeModal)} has no visible close control`);
         }
@@ -180,7 +181,7 @@ function inspectPageInDom() {
         const seenActions = new Map();
         for (const btn of activeModal.querySelectorAll('button[data-game-action]')) {
             if (!isVisible(btn)) continue;
-            const key = `${btn.dataset.gameAction}|${btn.dataset.corpId || ''}|${btn.dataset.offerId || ''}|${btn.dataset.mergerId || ''}|${btn.dataset.approve || ''}|${btn.dataset.delta || ''}|${btn.dataset.tab || ''}`;
+            const key = `${btn.dataset.gameAction}|${btn.dataset.corpId || ''}|${btn.dataset.propertyId || ''}|${btn.dataset.offerId || ''}|${btn.dataset.mergerId || ''}|${btn.dataset.approve || ''}|${btn.dataset.delta || ''}|${btn.dataset.tab || ''}`;
             const prev = seenActions.get(key);
             if (prev) {
                 modalIssues.push(`${desc(activeModal)} renders duplicate visible action "${btn.dataset.gameAction}"`);
@@ -221,6 +222,11 @@ function inspectPageInDom() {
     const actionButtonLiteral = [...document.querySelectorAll('#game.section.active button')]
         .some(b => isVisible(b) && (b.innerText || '').trim() === 'Action');
 
+    // 8. Light tabletop color-scheme guard (zero dark mode)
+    const metaColorScheme = document.querySelector('meta[name="color-scheme"]')?.getAttribute('content') || '';
+    const computedColorScheme = getComputedStyle(document.documentElement).colorScheme || '';
+    const colorSchemeOk = /\bonly\s+light\b/i.test(metaColorScheme) && !/\bdark\b/i.test(computedColorScheme);
+
     const bodyText = (document.body ? document.body.innerText : '').slice(0, 30000);
     const logText = (document.querySelector('#full-game-log')?.innerText || '').slice(0, 15000);
 
@@ -233,6 +239,9 @@ function inspectPageInDom() {
         modalIssues,
         a11yIssues,
         actionButtonLiteral,
+        colorSchemeOk,
+        metaColorScheme,
+        computedColorScheme,
         bodyText,
         logText,
         activeModalId: activeModal ? (activeModal.id || 'modal') : null,
@@ -293,6 +302,9 @@ async function uxAuditPage(ctx, page, contextLabel, { seat = null, widths = null
             for (const msg of res.a11yIssues) {
                 record('ux-a11y', `A11y gap on ${contextLabel}`, msg);
             }
+        }
+        if (res.colorSchemeOk === false) {
+            record('ux-a11y', `Color-scheme not locked to light on ${contextLabel}`, `meta="${res.metaColorScheme}" computed="${res.computedColorScheme}"`);
         }
         return res;
     };

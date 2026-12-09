@@ -124,7 +124,7 @@ function renderTicketStub(gameState, userId) {
     if (!userId || !Array.isArray(gameState.cashLedger)) return '';
     const { window, between } = cashSinceRows(gameState, userId);
     if (!window.isMyTurn || !between.length) return '';
-    const caption = window.hadTurn ? 'Since your last turn' : 'Before your first turn';
+    const caption = window.hadTurn ? 'Since your last turn' : 'Before your turn';
     if (between.length === 1) {
         return `
             <div class="ticket-stub">

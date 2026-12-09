@@ -346,7 +346,7 @@
         const sentences = [`${who(offererId)} ${offererId === viewerId ? 'give' : 'gives'} ${corp.ticker} ${names} for ${paid}.`];
         const rows = [];
         if (Math.round(quote.price) !== Math.round(quote.value)) {
-            rows.push({ label: 'Book value', value: `${money(quote.value)} (price ${quote.price > quote.value ? '+' : '−'}${money(Math.abs(quote.price - quote.value))})` });
+            rows.push({ label: 'Fair value', value: `${money(quote.value)} (price ${quote.price > quote.value ? '+' : '−'}${money(Math.abs(quote.price - quote.value))})` });
         }
         if (newShares > 0 && perShare(perShareBefore) !== perShare(perShareAfter)) rows.push({ label: 'Value per share', value: `${perShare(perShareBefore)} → ${perShare(perShareAfter)}` });
         const holders = new Map((corp.shareholders || []).map(item => [item.userId, Number(item.shares || 0)]));

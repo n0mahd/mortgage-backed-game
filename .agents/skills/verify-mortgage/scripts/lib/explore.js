@@ -490,7 +490,10 @@ class Explore {
         await bot.marketTab(seat, 'proposals');
         const btn = seat.page.locator(`#tradeOffersList [data-merger-id="${m.id}"] [data-game-action="merger-withdraw"]`);
         if (await bot.usable(btn)) {
-            await bot.act(seat, `withdraw merger ${m.targetTicker} into ${m.acquirerTicker}`, () => btn.click(), { allowRejection: true });
+            await bot.act(seat, `withdraw merger ${m.targetTicker} into ${m.acquirerTicker}`, async () => {
+                await btn.click();
+                await bot.confirmInApp(seat);
+            }, { allowRejection: true });
         }
         await bot.gameTab(seat);
     }
@@ -705,7 +708,7 @@ class Explore {
         if (!(await bot.usable(bot.gameButton(seat, 'open-debt')))) return false;
         await bot.gameButton(seat, 'open-debt').click();
         await seat.page.locator('#debtModal').waitFor({ state: 'visible' });
-        await seat.page.locator('#debtAction').selectOption(action);
+        await seat.page.locator(`#debtTab-${action}`).click();
         return true;
     }
 
@@ -904,9 +907,9 @@ class Explore {
             }
             await bot.gameTab(seat);
         }
-        // 2. Market › Past transactions filter & Show more pagination
+        // 2. Market › Deals (past deals filter & Show more pagination)
         if (this.wants('ui.past-trades-filter') && (state.marketOffers || []).some(o => o.status !== 'pending')) {
-            await bot.marketTab(seat, 'history');
+            await bot.marketTab(seat, 'proposals');
             await sleep(200);
             const filter = page.locator('#pastTradesFilter');
             if (await filter.count()) {
@@ -1055,7 +1058,12 @@ class Explore {
         if (!offer) return;
         await bot.marketTab(host, 'proposals');
         const button = host.page.locator(`#tradeOffersList [data-game-action="host-cancel-trade-offer"][data-offer-id="${offer.id}"]`);
-        if (await bot.usable(button)) await bot.act(host, 'host cancels a trade offer', () => button.click(), { allowRejection: true });
+        if (await bot.usable(button)) {
+            await bot.act(host, 'host cancels a trade offer', async () => {
+                await button.click();
+                await bot.confirmInApp(host);
+            }, { allowRejection: true });
+        }
         await bot.gameTab(host);
     }
 
