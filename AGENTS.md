@@ -2,7 +2,7 @@
 
 Multiplayer Monopoly parody with Wall Street mechanics (IPOs, loans, shares, chairman-run corporations) played in browsers and by AI agents over MCP. No-build classic `<script>` frontend + Express / Socket.IO / SQLite backend; the server owns every rule.
 
-Docs: rules in `documents/game-rules.md` and `README.md`, UI in `documents/design-system.md`, accounts in `documents/accounts-and-game-management.md`, privacy in `documents/privacy.md`, roadmap in `documents/roadmap.md`, setup in `SETUP.md`. Operational/design memory lives in Mixtape (`projects/mortgage-backed-game/`).
+Docs: rules in `documents/game-rules.md` and `README.md`, UI in `documents/design-system.md`, accounts in `documents/accounts-and-game-management.md`, privacy in `documents/privacy.md`, roadmap in `documents/roadmap.md`, setup in `SETUP.md`. Operational/design memory lives in Mixtape (`mortgage-ops-and-dev`, `mortgage-ui-and-design`, `mortgage-game-rules-design`).
 
 ## Code Map
 
