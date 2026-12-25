@@ -7,6 +7,7 @@
 // Flags (anything else is passed through to `npx playwright test`):
 //   --web-port <n>        static web server port   (env E2E_WEB_PORT, default 3011)
 //   --api-port <n>        backend port             (env E2E_API_PORT, default 3111)
+//   --auto-ports          pick ephemeral free ports on 127.0.0.1 when ports are not set (env E2E_AUTO_PORTS=1)
 //   --db-path <file>      SQLite file              (env E2E_DB_PATH, default under DEV_DATA_DIR)
 //   --keep-db             reuse the existing DB    (env E2E_KEEP_DB=1)
 //   --allow-production    skip the production-target refusal (env E2E_ALLOW_PRODUCTION=1)
@@ -16,12 +17,29 @@
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { createStaticProxyServer } = require('./dev-server');
 
 const ROOT = path.resolve(__dirname, '..');
-const DEV_DATA_DIR = '/mnt/ssd/dev-data/mortgage-backed';
+
+function resolveDevDataDir() {
+    const preferredDir = '/mnt/ssd/dev-data/mortgage-backed';
+    for (const candidate of [preferredDir, '/mnt/ssd/dev-data', '/mnt/ssd']) {
+        if (fs.existsSync(candidate)) {
+            try {
+                fs.accessSync(candidate, fs.constants.W_OK);
+                return preferredDir;
+            } catch {
+                return path.join(os.tmpdir(), 'mortgage-backed-e2e');
+            }
+        }
+    }
+    return path.join(os.tmpdir(), 'mortgage-backed-e2e');
+}
+
+const DEV_DATA_DIR = resolveDevDataDir();
 
 /**
  * @param {object} config
@@ -34,24 +52,33 @@ const DEV_DATA_DIR = '/mnt/ssd/dev-data/mortgage-backed';
  */
 function runE2E(config) {
     const { options, playwrightArgs } = parseArgs(process.argv.slice(2));
-    const webPort = Number(options.webPort || process.env.E2E_WEB_PORT || 3011);
-    const apiPort = Number(options.apiPort || process.env.E2E_API_PORT || 3111);
+    const autoPorts = Boolean(options.autoPorts || process.env.E2E_AUTO_PORTS === '1');
+    const explicitWebPort = options.webPort || process.env.E2E_WEB_PORT;
+    const explicitApiPort = options.apiPort || process.env.E2E_API_PORT;
     const dbPath = path.resolve(options.dbPath || process.env.E2E_DB_PATH || path.join(DEV_DATA_DIR, config.dbFile));
-    const baseURL = `http://127.0.0.1:${webPort}`;
-    const apiURL = `http://127.0.0.1:${apiPort}/api`;
-
-    refuseProductionTargets({
-        name: config.name,
-        webPort,
-        apiPort,
-        dbPath,
-        allowProduction: options.allowProduction || process.env.E2E_ALLOW_PRODUCTION === '1',
-    });
 
     let backend = null;
     let webServer = null;
+    let baseURL = '';
+    let apiURL = '';
 
     async function main() {
+        const webPort = explicitWebPort ? Number(explicitWebPort) : (autoPorts ? await findFreePort() : 3011);
+        let apiPort = explicitApiPort ? Number(explicitApiPort) : (autoPorts ? await findFreePort() : 3111);
+        if (autoPorts && !explicitApiPort) {
+            while (apiPort === webPort) apiPort = await findFreePort();
+        }
+        baseURL = `http://127.0.0.1:${webPort}`;
+        apiURL = `http://127.0.0.1:${apiPort}/api`;
+
+        refuseProductionTargets({
+            name: config.name,
+            webPort,
+            apiPort,
+            dbPath,
+            allowProduction: options.allowProduction || process.env.E2E_ALLOW_PRODUCTION === '1',
+        });
+
         fs.mkdirSync(path.dirname(dbPath), { recursive: true });
         if (!options.keepDb && process.env.E2E_KEEP_DB !== '1') {
             for (const suffix of ['', '-shm', '-wal']) fs.rmSync(dbPath + suffix, { force: true });
@@ -101,6 +128,7 @@ function parseArgs(argv) {
             options[valueFlags[arg]] = next;
             i += 1;
         } else if (arg === '--keep-db') options.keepDb = true;
+        else if (arg === '--auto-ports') options.autoPorts = true;
         else if (arg === '--allow-production') options.allowProduction = true;
         else playwrightArgs.push(arg);
     }
@@ -206,6 +234,18 @@ function httpGetJson(url) {
                 try { resolve(JSON.parse(raw)); } catch (err) { reject(err); }
             });
         }).on('error', reject);
+    });
+}
+
+function findFreePort() {
+    return new Promise((resolve, reject) => {
+        const server = net.createServer();
+        server.unref();
+        server.once('error', reject);
+        server.listen(0, '127.0.0.1', () => {
+            const { port } = server.address();
+            server.close(err => (err ? reject(err) : resolve(port)));
+        });
     });
 }
 

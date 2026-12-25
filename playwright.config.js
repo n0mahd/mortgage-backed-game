@@ -25,12 +25,15 @@ module.exports = {
     testDir: './tests/e2e',
     testIgnore: ['real-player-flow.spec.js'],
     fullyParallel: true,
+    workers: Number(process.env.PW_WORKERS || 2),
     timeout: 30000,
     retries: 0,
     use: {
         baseURL,
         headless: true,
         viewport: { width: 1280, height: 720 },
+        trace: 'retain-on-failure',
+        video: 'off',
         ...(executablePath ? { launchOptions: { executablePath } } : {}),
     },
     projects: [
