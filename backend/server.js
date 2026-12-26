@@ -37,35 +37,58 @@ if (config.trustProxy !== false) {
     app.set('trust proxy', config.trustProxy);
 }
 
-app.use(cors(getCorsOptions(config)));
-app.use((req, res, next) => {
-    const encoding = pickResponseEncoding(req.headers['accept-encoding']);
-    if (!encoding || req.method === 'HEAD') return next();
-    const origSend = res.send.bind(res);
-    res.send = function compressedSend(body) {
-        if (res.headersSent || res.getHeader('Content-Encoding') || body == null) {
-            return origSend(body);
-        }
-        const ct = String(res.getHeader('Content-Type') || '');
-        if (ct && !/json|text|javascript|svg/i.test(ct)) {
-            return origSend(body);
-        }
-        const buf = Buffer.isBuffer(body)
-            ? body
-            : (typeof body === 'string' ? Buffer.from(body) : null);
-        if (!buf || buf.length < COMPRESS_MIN_BYTES) {
-            return origSend(body);
-        }
-        const compressed = encoding === 'br'
-            ? zlib.brotliCompressSync(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
-            : zlib.gzipSync(buf, { level: 6 });
-        res.setHeader('Content-Encoding', encoding);
-        res.vary('Accept-Encoding');
-        res.removeHeader('Content-Length');
-        return origSend(compressed);
+function createCompressionMiddleware() {
+    return (req, res, next) => {
+        const encoding = pickResponseEncoding(req.headers['accept-encoding']);
+        if (!encoding || req.method === 'HEAD') return next();
+        const origSend = res.send.bind(res);
+        let compressing = false;
+        res.send = function compressedSend(body) {
+            if (compressing) {
+                return res;
+            }
+            if (res.headersSent || res.getHeader('Content-Encoding') || body == null) {
+                return origSend(body);
+            }
+            const ct = String(res.getHeader('Content-Type') || '');
+            if (ct && !/json|text|javascript|svg/i.test(ct)) {
+                return origSend(body);
+            }
+            const buf = Buffer.isBuffer(body)
+                ? body
+                : (typeof body === 'string' ? Buffer.from(body) : null);
+            if (!buf || buf.length < COMPRESS_MIN_BYTES) {
+                return origSend(body);
+            }
+            if (typeof body === 'string' && !res.getHeader('Content-Type')) {
+                res.type('html');
+            }
+            compressing = true;
+            const finish = (err, compressed) => {
+                compressing = false;
+                if (res.headersSent || res.writableEnded || res.destroyed) return;
+                if (err || !compressed) {
+                    origSend(buf);
+                    return;
+                }
+                res.setHeader('Content-Encoding', encoding);
+                res.vary('Accept-Encoding');
+                res.removeHeader('Content-Length');
+                origSend(compressed);
+            };
+            if (encoding === 'br') {
+                zlib.brotliCompress(buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } }, finish);
+            } else {
+                zlib.gzip(buf, { level: 6 }, finish);
+            }
+            return res;
+        };
+        next();
     };
-    next();
-});
+}
+
+app.use(cors(getCorsOptions(config)));
+app.use(createCompressionMiddleware());
 app.use(express.json({ limit: config.requestBodyLimit }));
 
 // Routes
@@ -169,4 +192,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { app, server, io };
+module.exports = { app, server, io, createCompressionMiddleware, COMPRESS_MIN_BYTES, pickResponseEncoding };
